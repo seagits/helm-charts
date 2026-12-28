@@ -1,0 +1,67 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-config
+  labels: {{- include "sg-keycloak.labels" . | nindent 4 }}
+data:
+  # Pre-start check: runs before Keycloak. One plain sentence on failure, in the pod's termination message.
+  db-check.sh: |
+    #!/bin/sh
+    # Exit 0 when Keycloak can use this database. On failure: one plain sentence, shown to the user.
+    fail() { printf '%s\n' "$1" > /dev/termination-log; printf '%s\n' "$1" >&2; exit 1; }
+    OUT=$(psql -X -At -v ON_ERROR_STOP=1 -c "select current_setting('server_version_num')" 2>&1)
+    if [ $? -ne 0 ]; then
+      case "$OUT" in
+        *"password authentication failed"*) fail "Wrong password for database user ${PGUSER}. Check the password in the database settings." ;;
+        *"does not exist"*"role"*) fail "The database user ${PGUSER} does not exist. Create it, or fix the user name." ;;
+        *"does not exist"*) fail "The database ${PGDATABASE} does not exist. Create it first, then try again." ;;
+        *"certificate"*|*"SSL"*|*"ssl"*) fail "TLS failed: the database certificate could not be verified (sslmode ${PGSSLMODE}). Check the CA bundle, or the TLS choice." ;;
+        *"permission denied"*) fail "Not enough permissions for ${PGUSER} on ${PGDATABASE}. Grant CREATE on schema public, or make ${PGUSER} the owner." ;;
+        *"could not connect"*|*"Connection refused"*|*"timeout"*|*"No route"*|*"could not translate"*|*"Name or service"*)
+          fail "Cannot reach the database at ${PGHOST}:${PGPORT}. Check the host, the port, and that the database accepts connections from this cluster." ;;
+        *) fail "Could not connect to the database: $(printf '%s' "$OUT" | head -c 300)" ;;
+      esac
+    fi
+    VERSION=$(printf '%s' "$OUT" | tr -d '[:space:]')
+    if [ "$VERSION" -lt 140000 ] 2>/dev/null; then
+      fail "PostgreSQL $VERSION is too old. Keycloak needs PostgreSQL 14 or newer."
+    fi
+    # Keycloak's own tables carry a Liquibase log. Any other table means someone else's data: refuse.
+    HAS_LOG=$(psql -X -At -c "select to_regclass('public.databasechangelog') is not null" 2>/dev/null)
+    OTHER=$(psql -X -At -c "select string_agg(tablename, ', ') from pg_tables where schemaname = 'public' and tablename not in ('databasechangelog','databasechangeloglock')" 2>/dev/null)
+    if [ "$HAS_LOG" != "t" ] && [ -n "$OTHER" ]; then
+      fail "Database ${PGDATABASE} already holds other tables (${OTHER}). Keycloak needs an empty database, or one it already uses."
+    fi
+    CAN=$(psql -X -At -c "select has_schema_privilege(current_user, 'public', 'CREATE')" 2>/dev/null)
+    if [ "$HAS_LOG" != "t" ] && [ "$CAN" != "t" ]; then
+      fail "Not enough permissions for ${PGUSER} on ${PGDATABASE}. Grant CREATE on schema public, or make ${PGUSER} the owner."
+    fi
+    echo "database check passed"
+  realm.json: |
+    {{- /* The first realm. Keycloak imports it only when no realm with this name exists. ${env.*} is read from the container. */ -}}
+    {{- $r := .Values.realm }}
+    {{- $idps := list }}
+    {{- if $r.identityProviders.google.enabled }}
+    {{- $idps = append $idps (dict "alias" "google" "displayName" "Google" "providerId" "google" "enabled" true "trustEmail" false "storeToken" false "addReadTokenRoleOnCreate" false "firstBrokerLoginFlowAlias" "first broker login" "config" (dict "clientId" $r.identityProviders.google.clientId "clientSecret" "${env.GOOGLE_CLIENT_SECRET}" "syncMode" "IMPORT" "useJwksUrl" "true")) }}
+    {{- end }}
+    {{- if $r.identityProviders.github.enabled }}
+    {{- $idps = append $idps (dict "alias" "github" "displayName" "GitHub" "providerId" "github" "enabled" true "trustEmail" false "storeToken" false "addReadTokenRoleOnCreate" false "firstBrokerLoginFlowAlias" "first broker login" "config" (dict "clientId" $r.identityProviders.github.clientId "clientSecret" "${env.GITHUB_CLIENT_SECRET}" "syncMode" "IMPORT")) }}
+    {{- end }}
+    {{- $clients := list }}
+    {{- if $r.authProxyClient.enabled }}
+    {{- $clients = append $clients (dict "clientId" $r.authProxyClient.clientId "enabled" true "protocol" "openid-connect" "publicClient" false "secret" "${env.AUTH_PROXY_CLIENT_SECRET}" "standardFlowEnabled" true "directAccessGrantsEnabled" false "redirectUris" (list (printf "https://%s/oauth2/callback" $r.authProxyClient.authProxyHost)) "webOrigins" (list (printf "https://%s" $r.authProxyClient.authProxyHost)) "attributes" (dict "pkce.code.challenge.method" "S256")) }}
+    {{- end }}
+    {{- $realm := dict "realm" $r.name "displayName" ($r.displayName | default $r.name) "enabled" true "sslRequired" "external" "registrationAllowed" $r.registrationAllowed "verifyEmail" $r.verifyEmail "resetPasswordAllowed" true "bruteForceProtected" $r.bruteForceProtected "ssoSessionIdleTimeout" (mul $r.ssoSessionIdleMinutes 60) "ssoSessionMaxLifespan" (mul $r.ssoSessionMaxHours 3600) "accessTokenLifespan" (mul $r.accessTokenMinutes 60) "identityProviders" $idps "clients" $clients }}
+    {{- if $r.smtp.host }}
+    {{- $_ := set $realm "smtpServer" (dict "host" $r.smtp.host "port" (toString $r.smtp.port) "from" $r.smtp.from "fromDisplayName" $r.displayName "auth" (ternary "true" "false" (not (empty $r.smtp.user))) "user" $r.smtp.user "password" "${env.SMTP_PASSWORD}" "starttls" (ternary "true" "false" $r.smtp.startTls)) }}
+    {{- end }}
+    {{- toPrettyJson $realm | nindent 4 }}
+{{- if ne .Values.database.caBundle "none" }}
+  # The CA bundle the database connection verifies against (mounted at /opt/keycloak/conf/db-ca).
+  db-ca.pem: |
+{{- if eq .Values.database.caBundle "aws" }}
+{{ .Files.Get "files/aws-rds-global-bundle.pem" | indent 4 }}
+{{- else }}
+{{ .Values.database.customCaPem | indent 4 }}
+{{- end }}
+{{- end }}

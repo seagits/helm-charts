@@ -1,0 +1,70 @@
+#!/bin/sh
+# Renders the chart and checks the production rules. Needs helm. Run from anywhere.
+set -eu
+CHART="$(cd "$(dirname "$0")/.." && pwd)"
+VALUES="$CHART/tests/values-ci.yaml"
+OUT=$(mktemp)
+trap 'rm -f "$OUT"' EXIT
+fail() { echo "FAIL: $1" >&2; exit 1; }
+pass() { echo "ok: $1"; }
+
+helm template kc "$CHART" -f "$VALUES" --namespace kc > "$OUT" || fail "render with CI values"
+pass "renders"
+
+grep -q 'start", "--optimized"' "$OUT" || fail "container args must be start --optimized"
+grep -q 'start-dev' "$OUT" && fail "start-dev must never be rendered"
+pass "optimized start, no start-dev"
+
+grep -q 'KC_PROXY_HEADERS' "$OUT" || fail "proxy headers not set"
+pass "proxy headers set"
+
+grep -q 'path: /health/ready' "$OUT" || fail "readiness probe missing"
+grep -q 'path: /health/live' "$OUT" || fail "liveness probe missing"
+grep -q 'path: /health/started' "$OUT" || fail "startup probe missing"
+grep -q 'port: management' "$OUT" || fail "probes must use the management port"
+pass "probes on management port"
+
+# The Service exposes only http (8080). The management port must not appear in any Service.
+awk '/^kind: Service$/{svc=1} /^kind: /&&!/Service/{svc=0} svc && /9000/{bad=1} END{exit bad}' "$OUT" || fail "management port 9000 exposed by a Service"
+pass "management port not in Service"
+
+grep -q 'readOnlyRootFilesystem: true' "$OUT" || fail "read-only root filesystem missing"
+grep -q 'runAsNonRoot: true' "$OUT" || fail "runAsNonRoot missing"
+grep -q 'kind: PodDisruptionBudget' "$OUT" || fail "PDB missing"
+grep -q 'kind: NetworkPolicy' "$OUT" || fail "NetworkPolicy missing"
+grep -q 'podAntiAffinity' "$OUT" || fail "anti-affinity missing"
+grep -q 'terminationGracePeriodSeconds: 60' "$OUT" || fail "grace period missing"
+pass "hardening, PDB, NetworkPolicy, spread, grace"
+
+grep -q 'jgroups.dns.query=kc-discovery.kc.svc.cluster.local' "$OUT" || fail "JGroups DNS_PING not pointed at headless service"
+pass "clustering discovery"
+
+# Admin allowlist off by default: no admin Ingress.
+[ "$(grep -c '^kind: Ingress$' "$OUT")" -eq 1 ] || fail "admin ingress rendered without CIDRs"
+pass "no admin ingress without allowlist"
+
+# Realm: placeholders only, no literal secret values.
+grep -q '${env.AUTH_PROXY_CLIENT_SECRET}' "$OUT" || fail "auth proxy client secret must be an env placeholder"
+grep -q 'https://app.example.com/oauth2/callback' "$OUT" || fail "auth proxy redirect URI wrong"
+pass "realm import uses env placeholders"
+
+# Admin allowlist on: admin Ingress limited to the CIDRs, for /admin and /realms/master.
+ADM=$(mktemp)
+helm template kc "$CHART" -f "$VALUES" --namespace kc --set 'ingress.adminAllowedCidrs={203.0.113.0/24}' > "$ADM"
+grep -q 'whitelist-source-range: "203.0.113.0/24"' "$ADM" || fail "allowlist annotation missing"
+grep -q 'path: /admin' "$ADM" || fail "admin path missing"
+grep -q 'path: /realms/master' "$ADM" || fail "master realm path missing"
+rm -f "$ADM"
+pass "admin allowlist"
+
+# Refusals: each must fail with a plain message.
+expect_fail() {
+  if helm template kc "$CHART" -f "$VALUES" "$@" >/dev/null 2>&1; then fail "expected refusal: $*"; fi
+}
+expect_fail --set database.caBundle=none
+expect_fail --set database.sslMode=bogus
+expect_fail --set hostname=http://plain.example.com
+expect_fail --set replicas=0
+expect_fail --set database.caBundle=custom
+pass "refuses insecure or broken settings"
+echo "ALL RENDER CHECKS PASSED"
