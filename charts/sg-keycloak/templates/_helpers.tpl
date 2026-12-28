@@ -41,6 +41,7 @@ app.kubernetes.io/instance: {{ .Release.Name | quote }}
 {{- if and (has $mode (list "verify-ca" "verify-full")) (eq .Values.database.caBundle "none") }}{{ fail "database.sslMode verify-ca/verify-full needs a CA: set caBundle to aws or custom" }}{{ end -}}
 {{- if and (eq .Values.database.caBundle "custom") (not (or .Values.database.customCaBase64 .Values.database.customCaPem)) }}{{ fail "database.caBundle is custom but no CA is given (customCaBase64)" }}{{ end -}}
 {{- if lt (int .Values.replicas) 1 }}{{ fail "replicas must be 1 or more" }}{{ end -}}
+{{- range .Values.ingress.adminAllowedCidrs }}{{- if not (regexMatch "^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(/(3[0-2]|[12]?[0-9]))?$" .) }}{{ fail (printf "ingress.adminAllowedCidrs: %q is not an IPv4 address or CIDR range" .) }}{{ end }}{{- end -}}
 {{- if and .Values.realm.authProxyClient.enabled (not .Values.realm.authProxyClient.authProxyHost) }}{{ fail "realm.authProxyClient.authProxyHost is required when the Auth Proxy client is enabled" }}{{ end -}}
 {{- end -}}
 

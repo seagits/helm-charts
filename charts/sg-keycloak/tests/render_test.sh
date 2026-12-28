@@ -76,7 +76,11 @@ expect_fail --set database.sslMode=bogus
 expect_fail --set hostname=http://plain.example.com
 expect_fail --set replicas=0
 expect_fail --set database.caBundle=custom
-pass "refuses insecure or broken settings"
+expect_fail --set 'ingress.adminAllowedCidrs={203.0.113.999}'
+expect_fail --set 'ingress.adminAllowedCidrs={https://203.0.113.10}'
+expect_fail --set 'ingress.adminAllowedCidrs={10.0.0.0/33}'
+helm template kc "$CHART" -f "$VALUES" --set 'ingress.adminAllowedCidrs={203.0.113.10,10.0.0.0/8}' >/dev/null || fail "valid admin list refused"
+pass "refuses insecure or broken settings and malformed admin lists"
 # Downgrade guard: the known changeset list for the version is in the ConfigMap and the check uses it.
 grep -q 'known-changesets.txt' "$OUT" || fail "known changeset list missing from ConfigMap"
 grep -q 'a newer Keycloak' "$OUT" || fail "downgrade refusal message missing"
