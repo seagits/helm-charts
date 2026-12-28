@@ -11,6 +11,15 @@ pass() { echo "ok: $1"; }
 helm template kc "$CHART" -f "$VALUES" --namespace kc > "$OUT" || fail "render with CI values"
 pass "renders"
 
+# Release names that YAML reads as booleans (on, off, yes, no, true) must still give valid labels.
+for rn in off on yes no true; do
+  helm template "$rn" "$CHART" -f "$VALUES" --namespace kc > "$OUT.$rn" || fail "render with release name $rn"
+  grep -q "app.kubernetes.io/instance: \"$rn\"" "$OUT.$rn" || fail "release name $rn not quoted in labels"
+  grep -q "^  name: \"$rn\"$" "$OUT.$rn" || fail "release name $rn not quoted as an object name"
+  rm -f "$OUT.$rn"
+done
+pass "release names on/off/yes/no/true give valid labels and names"
+
 grep -q 'start", "--optimized"' "$OUT" || fail "container args must be start --optimized"
 grep -q 'start-dev' "$OUT" && fail "start-dev must never be rendered"
 pass "optimized start, no start-dev"

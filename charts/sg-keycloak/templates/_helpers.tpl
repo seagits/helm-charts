@@ -4,7 +4,7 @@
 
 {{- define "sg-keycloak.labels" -}}
 app.kubernetes.io/name: {{ include "sg-keycloak.name" . }}
-app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/instance: {{ .Release.Name | quote }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- if .Values.seagit.deploymentId }}
@@ -14,7 +14,7 @@ seagit.com/deployment: {{ .Values.seagit.deploymentId | quote }}
 
 {{- define "sg-keycloak.selector" -}}
 app.kubernetes.io/name: {{ include "sg-keycloak.name" . }}
-app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/instance: {{ .Release.Name | quote }}
 {{- end -}}
 
 {{- define "sg-keycloak.sslmode" -}}
