@@ -13,19 +13,3 @@ spec:
       port: 8080
       targetPort: http
       protocol: TCP
----
-# Headless service: JGroups finds the other Keycloak pods here to form the Infinispan cluster.
-apiVersion: v1
-kind: Service
-metadata:
-  name: {{ include "sg-keycloak.headless" . }}
-  labels: {{- include "sg-keycloak.labels" . | nindent 4 }}
-spec:
-  clusterIP: None
-  publishNotReadyAddresses: true
-  selector: {{- include "sg-keycloak.selector" . | nindent 4 }}
-  ports:
-    - name: jgroups
-      port: 7800
-      targetPort: 7800
-      protocol: TCP

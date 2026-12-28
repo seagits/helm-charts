@@ -7,8 +7,7 @@ FROM quay.io/keycloak/keycloak:${KC_VERSION} AS builder
 ENV KC_DB=postgres \
     KC_HEALTH_ENABLED=true \
     KC_METRICS_ENABLED=true \
-    KC_CACHE=ispn \
-    KC_CACHE_STACK=kubernetes
+    KC_CACHE=ispn
 
 RUN /opt/keycloak/bin/kc.sh build
 

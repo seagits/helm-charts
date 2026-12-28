@@ -36,8 +36,9 @@ grep -q 'podAntiAffinity' "$OUT" || fail "anti-affinity missing"
 grep -q 'terminationGracePeriodSeconds: 60' "$OUT" || fail "grace period missing"
 pass "hardening, PDB, NetworkPolicy, spread, grace"
 
-grep -q 'jgroups.dns.query=kc-discovery.kc.svc.cluster.local' "$OUT" || fail "JGroups DNS_PING not pointed at headless service"
-pass "clustering discovery"
+grep -q 'jgroups' "$OUT" && fail "no JGroups DNS option: the default jdbc-ping stack is used"
+[ "$(grep -c '^kind: Service$' "$OUT")" -eq 1 ] || fail "only the HTTP Service is expected"
+pass "clustering uses the default stack; one Service"
 
 # Admin allowlist off by default: no admin Ingress.
 [ "$(grep -c '^kind: Ingress$' "$OUT")" -eq 1 ] || fail "admin ingress rendered without CIDRs"
