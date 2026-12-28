@@ -57,6 +57,9 @@ database:
   # libpq-style sslmode: disable | require | verify-ca | verify-full.
   # verify-full is the default for production. The CA is required for verify-ca and verify-full.
   sslMode: verify-full
+  # Seconds the pre-start check keeps waiting for the database (missing, or not reachable yet).
+  # A Seagit Database sets this; an external database fails at once (0).
+  waitSeconds: 0
   # aws: the AWS RDS/Aurora global CA bundle shipped in files/ (verify against AWS's CA only).
   # custom: the PEM in customCaPem. none: no CA (only with sslMode require or disable).
   caBundle: aws

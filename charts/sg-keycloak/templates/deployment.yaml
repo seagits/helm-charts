@@ -76,6 +76,10 @@ spec:
               value: {{ .Values.database.user | quote }}
             - name: PGSSLMODE
               value: {{ $dbmode | quote }}
+            {{- if .Values.database.waitSeconds }}
+            - name: DB_WAIT_SECONDS
+              value: {{ .Values.database.waitSeconds | quote }}
+            {{- end }}
             {{- if eq .Values.database.caBundle "aws" }}
             # Shown with "cannot reach": the most likely cause for an RDS/Aurora database.
             - name: DB_HINT

@@ -9,8 +9,21 @@ data:
     #!/bin/sh
     # Exit 0 when Keycloak can use this database. On failure: one plain sentence, shown to the user.
     fail() { printf '%s\n' "$1" > /dev/termination-log; printf '%s\n' "$1" >&2; exit 1; }
-    OUT=$(psql -X -At -v ON_ERROR_STOP=1 -c "select current_setting('server_version_num')" 2>&1)
-    if [ $? -ne 0 ]; then
+    # Keycloak waits (up to DB_WAIT_SECONDS, set for a Seagit Database) while the database or its user
+    # is not there yet, or the server is not reachable yet. Other errors fail at once.
+    DEADLINE=$(( $(date +%s) + ${DB_WAIT_SECONDS:-0} ))
+    while :; do
+      OUT=$(psql -X -At -v ON_ERROR_STOP=1 -c "select current_setting('server_version_num')" 2>&1)
+      RC=$?
+      [ $RC -eq 0 ] && break
+      [ "$(date +%s)" -ge "$DEADLINE" ] && break
+      case "$OUT" in
+        *"does not exist"*|*"could not connect"*|*"Connection refused"*|*"timed out"*|*"timeout"*|*"could not translate"*|*"Name or service"*|*"No route"*)
+          echo "Waiting for the database: $(printf '%s' "$OUT" | head -n 1 | cut -c1-200). Retrying." ; sleep 10 ;;
+        *) break ;;
+      esac
+    done
+    if [ $RC -ne 0 ]; then
       case "$OUT" in
         *"password authentication failed"*) fail "Wrong password for database user ${PGUSER}. Check the password in the database settings." ;;
         *"does not exist"*"role"*) fail "The database user ${PGUSER} does not exist. Create it, or fix the user name." ;;
