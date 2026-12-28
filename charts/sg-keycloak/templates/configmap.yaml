@@ -18,6 +18,10 @@ data:
       [ $RC -eq 0 ] && break
       [ "$(date +%s)" -ge "$DEADLINE" ] && break
       case "$OUT" in
+        *"password authentication failed"*)
+          # PostgreSQL gives this for a user that does not exist yet too: wait in waiting mode only.
+          [ "${DB_WAIT_SECONDS:-0}" -gt 0 ] || break
+          echo "Waiting for the database user: PostgreSQL refused the login (the user may not be created yet). Retrying."; sleep 10 ;;
         *"does not exist"*|*"could not connect"*|*"Connection refused"*|*"timed out"*|*"timeout"*|*"could not translate"*|*"Name or service"*|*"No route"*)
           echo "Waiting for the database: $(printf '%s' "$OUT" | head -n 1 | cut -c1-200). Retrying." ; sleep 10 ;;
         *) break ;;
