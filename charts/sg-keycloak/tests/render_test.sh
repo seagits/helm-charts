@@ -87,4 +87,7 @@ pass "fresh install rolling"
 # A keycloakVersion with no list is refused at render time, not silently unguarded.
 if helm template kc "$CHART" -f "$VALUES" --set keycloakVersion=99.9.9 >/dev/null 2>&1; then fail "unknown keycloakVersion must be refused"; fi
 pass "unknown keycloakVersion refused"
+# AWS database: the cannot-reach message names the security group; other databases do not get the hint.
+grep -q 'name: DB_HINT' "$OUT" || fail "AWS hint missing for caBundle aws"
+pass "AWS cannot-reach hint present"
 echo "ALL RENDER CHECKS PASSED"

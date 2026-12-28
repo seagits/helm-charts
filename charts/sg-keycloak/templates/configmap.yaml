@@ -18,7 +18,7 @@ data:
         *"certificate"*|*"SSL"*|*"ssl"*) fail "TLS failed: the database certificate could not be verified (sslmode ${PGSSLMODE}). Check the CA bundle, or the TLS choice." ;;
         *"permission denied"*) fail "Not enough permissions for ${PGUSER} on ${PGDATABASE}. Grant CREATE on schema public, or make ${PGUSER} the owner." ;;
         *"could not connect"*|*"Connection refused"*|*"timeout"*|*"timed out"*|*"No route"*|*"could not translate"*|*"Name or service"*)
-          fail "Cannot reach the database at ${PGHOST}:${PGPORT}. Check the host, the port, and that the database accepts connections from this cluster." ;;
+          fail "Cannot reach the database at ${PGHOST}:${PGPORT}. Check the host, the port, and that the database accepts connections from this cluster.${DB_HINT:+ $DB_HINT}" ;;
         *) fail "Could not connect to the database: $(printf '%s' "$OUT" | head -c 300)" ;;
       esac
     fi

@@ -76,6 +76,11 @@ spec:
               value: {{ .Values.database.user | quote }}
             - name: PGSSLMODE
               value: {{ $dbmode | quote }}
+            {{- if eq .Values.database.caBundle "aws" }}
+            # Shown with "cannot reach": the most likely cause for an RDS/Aurora database.
+            - name: DB_HINT
+              value: "Most likely cause: the database's security group does not allow this cluster. In the AWS console, add an inbound rule for TCP 5432 from this cluster's outbound address."
+            {{- end }}
             {{- if $hasCa }}
             - name: PGSSLROOTCERT
               value: /opt/keycloak/conf/db-ca/db-ca.pem
