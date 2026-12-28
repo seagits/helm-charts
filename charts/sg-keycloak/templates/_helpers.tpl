@@ -48,3 +48,25 @@ app.kubernetes.io/instance: {{ .Release.Name | quote }}
 {{- define "sg-keycloak.secretName" -}}
 {{- .existing | default (printf "%s-secrets" .root.Release.Name) -}}
 {{- end -}}
+
+{{- /*
+Deployment strategy. Keycloak supports rolling updates only inside one major.minor line (patch releases).
+A different line (for example 26.7 -> 26.8) stops the old pods first: Recreate, which means a short outage.
+The live Deployment is read with lookup; an unreadable live version is treated as a change (safe side).
+*/ -}}
+{{- define "sg-keycloak.strategy" -}}
+{{- $live := lookup "apps/v1" "Deployment" .Release.Namespace .Release.Name -}}
+{{- $type := "RollingUpdate" -}}
+{{- if $live -}}
+{{- $liveImg := (index $live.spec.template.spec.containers 0).image -}}
+{{- $target := printf "%s:%s" .Values.image.repository .Values.image.tag -}}
+{{- if ne $liveImg $target -}}
+{{- $liveLine := regexFind "[0-9]+\\.[0-9]+" (regexFind "[0-9]+\\.[0-9]+(\\.[0-9]+)?$" $liveImg | default "") -}}
+{{- $wantLine := regexFind "[0-9]+\\.[0-9]+" (.Values.keycloakVersion | default "") -}}
+{{- if or (not $liveLine) (ne $liveLine $wantLine) -}}
+{{- $type = "Recreate" -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- $type -}}
+{{- end -}}

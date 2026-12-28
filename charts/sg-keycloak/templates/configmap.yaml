@@ -36,7 +36,20 @@ data:
     if [ "$HAS_LOG" != "t" ] && [ "$CAN" != "t" ]; then
       fail "Not enough permissions for ${PGUSER} on ${PGDATABASE}. Grant CREATE on schema public, or make ${PGUSER} the owner."
     fi
+    # Downgrade guard. Keycloak writes one databasechangelog row per changeset it has applied. A row this
+    # image does not know (and that no older version removed) means a newer Keycloak has used this
+    # database: starting this image would run old code on a newer schema. Refuse, with a plain message.
+    if [ "$HAS_LOG" = "t" ]; then
+      UNKNOWN_N=$(psql -X -At -c "select id || '|' || author from databasechangelog" | grep -vxF -f /checks/known-changesets.txt -f /checks/allowed-removed-changesets.txt | wc -l)
+      if [ "$UNKNOWN_N" -gt 0 ]; then
+        fail "This database was upgraded by a newer Keycloak ($UNKNOWN_N changes this version does not know). Going back to Keycloak {{ .Values.keycloakVersion }} is not supported on this database. Restore a backup taken before the upgrade, or set the version back to the newer one."
+      fi
+    fi
     echo "database check passed"
+  known-changesets.txt: |
+{{ .Files.Get (printf "image/schema/%s.txt" .Values.keycloakVersion) | required (printf "no changeset list for keycloakVersion %s: add image/schema/%s.txt" .Values.keycloakVersion .Values.keycloakVersion) | indent 4 }}
+  allowed-removed-changesets.txt: |
+{{ .Files.Get (printf "image/schema/%s.allow.txt" .Values.keycloakVersion) | indent 4 }}
   realm.json: |
     {{- /* The first realm. Keycloak imports it only when no realm with this name exists. ${env.*} is read from the container. */ -}}
     {{- $r := .Values.realm }}

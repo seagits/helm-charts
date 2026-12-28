@@ -1,6 +1,10 @@
 # sg-keycloak: Keycloak on an external PostgreSQL. Every value the wizard fills is listed here.
 # Seagit's stack record fills the ${...} placeholders in its chart_args; run by hand, edit these.
 
+# The Keycloak version of image.tag. Picks image/schema/<version>.txt (every Liquibase changeset that
+# version knows) so the pre-start check refuses a database a newer Keycloak has already changed.
+keycloakVersion: "26.8.4"
+
 image:
   # Built from image/Dockerfile (optimized build for PostgreSQL, health, metrics, Infinispan on Kubernetes DNS).
   repository: public.ecr.aws/q6s1l7f2/sg-keycloak

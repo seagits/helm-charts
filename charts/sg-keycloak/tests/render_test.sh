@@ -77,4 +77,14 @@ expect_fail --set hostname=http://plain.example.com
 expect_fail --set replicas=0
 expect_fail --set database.caBundle=custom
 pass "refuses insecure or broken settings"
+# Downgrade guard: the known changeset list for the version is in the ConfigMap and the check uses it.
+grep -q 'known-changesets.txt' "$OUT" || fail "known changeset list missing from ConfigMap"
+grep -q 'a newer Keycloak' "$OUT" || fail "downgrade refusal message missing"
+pass "downgrade guard present"
+# Strategy: a fresh install (no live Deployment to compare with) uses RollingUpdate.
+grep -q 'type: RollingUpdate' "$OUT" || fail "fresh install must use RollingUpdate"
+pass "fresh install rolling"
+# A keycloakVersion with no list is refused at render time, not silently unguarded.
+if helm template kc "$CHART" -f "$VALUES" --set keycloakVersion=99.9.9 >/dev/null 2>&1; then fail "unknown keycloakVersion must be refused"; fi
+pass "unknown keycloakVersion refused"
 echo "ALL RENDER CHECKS PASSED"
