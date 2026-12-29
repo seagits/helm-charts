@@ -81,6 +81,9 @@ studio:
   stepNamespace: ""       # "" = steps.namespace or the release namespace
   stepNodeSelector: ""    # JSON object, "" = none
   stepTolerations: ""     # JSON list, "" = none
+  # RAG_SOURCES: the document sources of Search my documents steps, a JSON list of {id, label, url}
+  # ("" = none). Each source's key is not here: the platform puts it in existingSecret as RAG_KEY_<ID>.
+  ragSources: ""
 
 # Secrets the platform generates and stores (Kubernetes Secret with these keys, all optional):
 # GATEWAY_API_KEY, STUDIO_ADMIN_PASSWORD, STUDIO_SESSION_SECRET, EVALS_API_KEY.

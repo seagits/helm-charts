@@ -188,5 +188,22 @@ if render "${PW_ARGS[@]}" --set auth.builderGroups=ops >/dev/null 2>&1; then bad
 # The builder groups never reach an Ingress (auth-url carries no allowed_groups).
 out=$(render "${PROXY_ARGS[@]}" --set auth.builderGroups=studio-builders)
 echo "$out" | docs | grep -q 'allowed_groups\|studio-builders' && bad "builder groups leak into an Ingress" || ok "builder groups never in an Ingress"
+# 22. Search my documents: RAG_SOURCES is passed through; no RAG stack means an empty value, and the chart
+#     never requires a key (the keys come from the optional existingSecret, as RAG_KEY_<ID>).
+out=$(render --set auth.mode=password --set ingress.host=s.example.com)
+echo "$out" | grep -A1 "name: RAG_SOURCES" | grep -q 'value: ""' && ok "no RAG stack: RAG_SOURCES empty" || bad "RAG_SOURCES empty by default"
+echo "$out" | grep -q "RAG_KEY" && bad "chart names a RAG key by default" || ok "no RAG key named by default"
+rag_values=$(mktemp)
+cat > "$rag_values" <<'YAML'
+studio:
+  ragSources: '[{"id":"docs","label":"My documents","url":"http://rag.svc.cluster.local:8000"}]'
+YAML
+out=$(render --set auth.mode=password --set ingress.host=s.example.com -f "$rag_values")
+echo "$out" | grep -A1 "name: RAG_SOURCES" | grep -qF 'value: "[{\"id\":\"docs\",\"label\":\"My documents\",\"url\":\"http://rag.svc.cluster.local:8000\"}]"' \
+  && ok "one RAG source passed as JSON text" || bad "RAG_SOURCES value"
+echo "$out" | grep -q "secretKeyRef" && bad "chart adds a secretKeyRef" || ok "chart adds no secretKeyRef (keys come from existingSecret)"
+out_secret=$(render --set auth.mode=password --set ingress.host=s.example.com -f "$rag_values" --set existingSecret=studio-secrets)
+echo "$out_secret" | grep -A3 "secretRef:" | grep -q "optional: true" && ok "keys Secret still optional with a source" || bad "keys Secret required"
+rm -f "$rag_values"
 
 exit $fail
