@@ -54,6 +54,11 @@ jobs:
         uses: helm/kind-action@v1.9.0
         if: steps.list-changed.outputs.changed == 'true'
 
+      # Seagit applies manifests strictly; Helm only warns about an unknown field.
+      - name: sg-keycloak strict API check
+        if: steps.list-changed.outputs.changed == 'true'
+        run: bash charts/sg-keycloak/tests/strict_test.sh "$(kubectl config current-context)"
+
       - name: cert-manager (install)
         if: steps.list-changed.outputs.cert-ex-changed == 'true' 
         run: |

@@ -51,7 +51,7 @@ spec:
               podAffinityTerm:
                 topologyKey: kubernetes.io/hostname
                 labelSelector:
-                  matchLabels: {{- include "sg-keycloak.selector" . | nindent 18 }}
+                  matchLabels: {{- include "sg-keycloak.selector" . | nindent 20 }}
       {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector: {{- toYaml . | nindent 8 }}
