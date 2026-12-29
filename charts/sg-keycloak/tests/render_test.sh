@@ -105,4 +105,14 @@ LEAF="$(helm template kc "$CHART" -f "$VALUES" --set ingress.leafHost=kc-c1.exam
 [ "$(echo "$LEAF" | grep -c '^kind: Ingress')" = "$(echo "$LEAF" | grep -c 'ingress-hostname-source: annotation-only')" ] || fail "an Ingress lacks the external-dns marks"
 echo "$LEAF" | grep -q 'external-dns.alpha.kubernetes.io/hostname: "kc-c1.example.com"' || fail "external-dns hostname"
 pass "external-dns publishes the per-cluster name only"
+# Groups: the Auth Proxy client gets a groups mapper (ID token, userinfo, access token), so the Auth Proxy's
+# OIDC groups claim carries the Keycloak group names. Only the Auth Proxy client; none without it.
+GRP="$(helm template kc "$CHART" -f "$VALUES" --set realm.authProxyClient.enabled=true)"
+echo "$GRP" | grep -q '"protocolMapper": "oidc-group-membership-mapper"' || fail "no groups mapper on the Auth Proxy client"
+echo "$GRP" | grep -q '"claim.name": "groups"' || fail "groups mapper claim is not groups"
+echo "$GRP" | grep -q '"id.token.claim": "true"' || fail "groups mapper is not on the ID token"
+echo "$GRP" | grep -q '"full.path": "false"' || fail "groups mapper must send plain group names"
+NOGRP="$(helm template kc "$CHART" -f "$VALUES" --set realm.authProxyClient.enabled=false)"
+echo "$NOGRP" | grep -q 'oidc-group-membership-mapper' && fail "groups mapper without an Auth Proxy client" || true
+pass "groups mapper on the Auth Proxy client"
 echo "ALL RENDER CHECKS PASSED"
