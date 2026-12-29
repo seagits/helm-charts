@@ -1,0 +1,110 @@
+{{- /*
+NetworkPolicy for the app's own pods, rendered only when cluster-worker sets networkAccess.enabled
+(an app with network rules). Without it nothing is rendered and the release is unchanged.
+
+Ingress: only the namespaces in networkAccess.publicNamespaces (ingress controllers), the metrics
+namespaces, and the picked peer apps (pods labelled seagit.io/instance) may connect.
+Egress: DNS always; picked peer apps; picked IP ranges; and "internet" (everything outside private
+ranges). Every rule has a non-empty `to`, and an empty list renders as [] so it denies instead of
+allowing everything.
+*/ -}}
+{{- $na := .Values.networkAccess | default dict }}
+{{- if $na.enabled }}
+{{- $ingressMode := dig "ingress" "mode" "open" $na }}
+{{- $egressMode := dig "egress" "mode" "open" $na }}
+{{- $ingressOn := or (eq $ingressMode "public") (eq $ingressMode "public_and_apps") }}
+{{- $egressOn := eq $egressMode "restricted" }}
+{{- if or $ingressOn $egressOn }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "application.fullname" . }}-network-access
+  labels:
+    {{- include "application.labels" . | nindent 4 }}
+  annotations:
+    {{- include "application.annotations" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "application.selectorLabels" . | nindent 6 }}
+  policyTypes:
+  {{- if $ingressOn }}
+    - Ingress
+  {{- end }}
+  {{- if $egressOn }}
+    - Egress
+  {{- end }}
+  {{- if $ingressOn }}
+  ingress:
+    {{- $from := list }}
+    {{- range $na.publicNamespaces | default list }}
+      {{- $from = append $from (dict "namespaceSelector" (dict "matchLabels" (dict "kubernetes.io/metadata.name" .))) }}
+    {{- end }}
+    {{- range $na.metricsNamespaces | default list }}
+      {{- $from = append $from (dict "namespaceSelector" (dict "matchLabels" (dict "kubernetes.io/metadata.name" .))) }}
+    {{- end }}
+    {{- if eq $ingressMode "public_and_apps" }}
+      {{- range dig "ingress" "peers" (list) $na }}
+        {{- $from = append $from (dict "namespaceSelector" (dict "matchLabels" (dict "kubernetes.io/metadata.name" .namespace)) "podSelector" (dict "matchLabels" (dict "seagit.io/instance" .instance))) }}
+      {{- end }}
+    {{- end }}
+    {{- if $from }}
+    - from:
+        {{- toYaml $from | nindent 8 }}
+    {{- else }}
+    []
+    {{- end }}
+  {{- end }}
+  {{- if $egressOn }}
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $na.dnsNamespace | default "kube-system" | quote }}
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    {{- range dig "egress" "peers" (list) $na }}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .namespace | quote }}
+          podSelector:
+            matchLabels:
+              seagit.io/instance: {{ .instance | quote }}
+      {{- with .ports }}
+      ports:
+        {{- range . }}
+        - port: {{ . }}
+          protocol: TCP
+        {{- end }}
+      {{- end }}
+    {{- end }}
+    {{- range dig "egress" "cidrs" (list) $na }}
+    - to:
+        - ipBlock:
+            cidr: {{ .cidr | quote }}
+      {{- with .ports }}
+      ports:
+        {{- range . }}
+        - port: {{ . }}
+          protocol: TCP
+        {{- end }}
+      {{- end }}
+    {{- end }}
+    {{- if dig "egress" "internet" false $na }}
+    - to:
+        - ipBlock:
+            cidr: "0.0.0.0/0"
+            except:
+              - "10.0.0.0/8"
+              - "172.16.0.0/12"
+              - "192.168.0.0/16"
+              - "100.64.0.0/10"
+              - "169.254.0.0/16"
+    {{- end }}
+  {{- end }}
+{{- end }}
+{{- end }}
