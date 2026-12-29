@@ -135,4 +135,9 @@ ready=$(echo "$out" | awk '/readinessProbe:/,/periodSeconds/' | grep "path:" | h
 echo "$out" | awk '/startupProbe:/,/readinessProbe:/' | grep -q "path: /healthz" && ok "startup uses /healthz" || bad "startup path"
 echo "$out" | grep -A2 "requests:" | grep -q "cpu: 100m" && ok "studio requests 100m CPU" || bad "studio CPU request"
 
+# DNS: external-dns publishes the per-cluster name only, never the app's own name.
+out=$(render --set auth.mode=password --set ingress.host=s.example.com --set ingress.leafHost=s-c1.example.com)
+echo "$out" | grep -q "external-dns.alpha.kubernetes.io/hostname: s-c1.example.com" && ok "external-dns gets the per-cluster name" || bad "external-dns hostname"
+echo "$out" | grep -q "ingress-hostname-source: annotation-only" && ok "external-dns ignores the ingress host" || bad "external-dns source"
+
 exit $fail

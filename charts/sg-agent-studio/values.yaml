@@ -28,6 +28,9 @@ ingress:
   className: nginx
   # ${seagit.app.host}
   host: ""
+  # ${seagit.app.leaf_host}: the per-cluster name external-dns publishes. Without it, every external-dns
+  # in the cluster publishes host itself, also in a parent zone it should not touch.
+  leafHost: ""
   # ${seagit.app.tls_secret}
   tlsSecret: ""
   annotations: {}

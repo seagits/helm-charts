@@ -26,6 +26,7 @@ ingress:
   enabled: true
   className: nginx
   host: ""                 # the hostname (no scheme)
+  leafHost: ""             # ${seagit.app.leaf_host}: the per-cluster name external-dns publishes
   tlsSecret: ""            # platform-managed TLS secret for host
   # Admin console and master-realm sign-in. Empty list = open to anyone who can reach the host (admin
   # sign-in still required). Non-empty = only these CIDRs reach /admin and /realms/master.

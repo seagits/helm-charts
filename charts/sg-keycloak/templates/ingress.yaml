@@ -13,6 +13,7 @@ metadata:
   annotations:
     nginx.ingress.kubernetes.io/proxy-buffer-size: "16k"
     nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+    {{- include "sg-keycloak.dnsAnnotations" . | nindent 4 }}
     {{- with .Values.ingress.annotations }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
@@ -44,6 +45,7 @@ metadata:
   annotations:
     nginx.ingress.kubernetes.io/whitelist-source-range: {{ join "," $cidrs | quote }}
     nginx.ingress.kubernetes.io/proxy-buffer-size: "16k"
+    {{- include "sg-keycloak.dnsAnnotations" . | nindent 4 }}
     {{- with .Values.ingress.annotations }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
