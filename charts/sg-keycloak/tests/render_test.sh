@@ -111,7 +111,7 @@ GRP="$(helm template kc "$CHART" -f "$VALUES" --set realm.authProxyClient.enable
 echo "$GRP" | grep -q '"protocolMapper": "oidc-group-membership-mapper"' || fail "no groups mapper on the Auth Proxy client"
 echo "$GRP" | grep -q '"claim.name": "groups"' || fail "groups mapper claim is not groups"
 echo "$GRP" | grep -q '"id.token.claim": "true"' || fail "groups mapper is not on the ID token"
-echo "$GRP" | grep -q '"full.path": "false"' || fail "groups mapper must send plain group names"
+echo "$GRP" | grep -q '"full.path": "true"' || fail "groups mapper must send full group paths (/sales/builders)"
 NOGRP="$(helm template kc "$CHART" -f "$VALUES" --set realm.authProxyClient.enabled=false)"
 echo "$NOGRP" | grep -q 'oidc-group-membership-mapper' && fail "groups mapper without an Auth Proxy client" || true
 pass "groups mapper on the Auth Proxy client"
