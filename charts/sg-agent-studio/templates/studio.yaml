@@ -271,8 +271,8 @@ spec:
 {{- end }}
 ---
 # The public deploy routes (AGENT-AS-CODE 5.2) on the STUDIO listener (port http, 8080): a bearer deploy
-# credential, never a sign-in. Its own Ingress, because the main Ingress carries the Auth Proxy annotations in
-# proxy mode and nginx applies annotations per Ingress object. A publish runs the golden check inside the
+# credential, never a sign-in. Its own Ingress, for its own limits: nginx applies body and timeout annotations per
+# Ingress object, and this route needs a 1 MB body and a long read timeout. The main Ingress has no auth annotations. A publish runs the golden check inside the
 # request (no job queue), so the read timeout is long; the body limit matches the studio's 1 MB route limit.
 {{- if .Values.ingress.enabled }}
 apiVersion: networking.k8s.io/v1
