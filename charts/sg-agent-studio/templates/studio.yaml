@@ -61,6 +61,8 @@ spec:
               value: {{ .Values.studio.gatewayUrl | quote }}
             - name: ALLOWED_MODELS
               value: {{ .Values.studio.allowedModels | quote }}
+            - name: MLFLOW_EXPERIMENT_NAME
+              value: {{ .Values.studio.mlflowExperimentName | quote }}
             - name: MLFLOW_TRACKING_URI
               value: {{ .Values.studio.mlflowTrackingUri | quote }}
             - name: EVALS_URL
@@ -98,6 +100,22 @@ spec:
               value: {{ .Values.studio.stepNodeSelector | quote }}
             - name: STEP_TOLERATIONS
               value: {{ .Values.studio.stepTolerations | quote }}
+            # Document sources (docs/RAG-STEP.md). Empty = none; the keys are optional (see existingSecret).
+            - name: RAG_SOURCES
+              value: {{ .Values.studio.ragSources | quote }}
+            # Comma separated; a line break or a space between entries becomes a comma.
+            - name: STUDIO_TOOL_HOSTS
+              value: {{ regexReplaceAll "[\\s,]+" (default "" .Values.studio.toolHosts) "," | trimAll "," | quote }}
+            - name: RUN_TTL_DAYS
+              value: {{ .Values.studio.runTtlDays | quote }}
+            - name: CHAT_RETENTION_DAYS
+              value: {{ .Values.studio.chatRetentionDays | quote }}
+            - name: SKILL_SOURCE_HOSTS
+              value: {{ .Values.studio.skillSourceHosts | quote }}
+            - name: MODELS_WITHOUT_TOOLS
+              value: {{ .Values.studio.modelsWithoutTools | quote }}
+            - name: PUBLISH_CHECK
+              value: {{ .Values.studio.publishCheck | quote }}
           {{- /* optional: a Secret the platform has not stored yet (no Evals, no sign-in password) must not stop the pod */}}
           {{- with .Values.existingSecret }}
           envFrom:
@@ -256,6 +274,48 @@ spec:
                 name: {{ include "sg-agent-studio.fullname" . }}
                 port:
                   name: agent-api
+{{- end }}
+---
+# The public deploy routes (AGENT-AS-CODE 5.2) on the STUDIO listener (port http, 8080): a bearer deploy
+# credential, never a sign-in. Its own Ingress, for its own limits: nginx applies body and timeout annotations per
+# Ingress object, and this route needs a 1 MB body and a long read timeout. The main Ingress has no auth annotations. A publish runs the golden check inside the
+# request (no job queue), so the read timeout is long; the body limit matches the studio's 1 MB route limit.
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "sg-agent-studio.fullname" . }}-deploy
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "sg-agent-studio.labels" . | nindent 4 }}
+  annotations:
+    {{- $ann := dict }}
+    {{- range $k, $v := include "sg-agent-studio.externalDnsAnnotations" . | fromYaml }}
+    {{- $_ := set $ann $k $v }}
+    {{- end }}
+    {{- $_ := set $ann "nginx.ingress.kubernetes.io/proxy-body-size" "1m" }}
+    {{- $_ := set $ann "nginx.ingress.kubernetes.io/proxy-read-timeout" (toString .Values.deployApi.timeoutSeconds) }}
+    {{- $_ := set $ann "nginx.ingress.kubernetes.io/proxy-send-timeout" (toString .Values.deployApi.timeoutSeconds) }}
+    {{- toYaml $ann | nindent 4 }}
+spec:
+  ingressClassName: {{ .Values.ingress.className | quote }}
+  {{- if .Values.ingress.tlsSecret }}
+  tls:
+    - hosts:
+        - {{ .Values.ingress.host | quote }}
+      secretName: {{ .Values.ingress.tlsSecret | quote }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.ingress.host | quote }}
+      http:
+        paths:
+          - path: /v1/deploy
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "sg-agent-studio.fullname" . }}
+                port:
+                  name: http
 {{- end }}
 ---
 # The target of the /v1/candidates route above. No selector, so no pod: nothing is ever served here.

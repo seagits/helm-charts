@@ -121,9 +121,9 @@ echo "$out" | grep -A3 "secretRef:" | grep -q "optional: true" && ok "envFrom Se
 echo "$out" | grep -q "startupProbe:" && ok "startup probe present" || bad "startup probe missing"
 echo "$out" | grep -A6 "startupProbe:" | grep -q "failureThreshold: 60" && ok "startup budget 60 x 10 s" || bad "startup budget"
 
-# 20. The 0.1.7 images (studio and steps).
-echo "$out" | grep -q "sg-agent-studio:0.1.7" && ok "studio image 0.1.7" || bad "studio image tag"
-echo "$out" | grep -q "sg-agent-studio-step:0.1.7" && ok "step image 0.1.7" || bad "step image tag"
+# 20. The 0.1.8 images (studio and steps).
+echo "$out" | grep -q "sg-agent-studio:0.1.8" && ok "studio image 0.1.8" || bad "studio image tag"
+echo "$out" | grep -q "sg-agent-studio-step:0.1.8" && ok "step image 0.1.8" || bad "step image tag"
 
 # 21. Probes: liveness and startup use /healthz; only readiness uses /readyz.
 out=$(render --set auth.mode=password --set ingress.host=s.example.com)
@@ -148,7 +148,7 @@ PW_ARGS=(--set auth.mode=password --set ingress.host=s.example.com --set ingress
 for mode in proxy password; do
   if [ $mode = proxy ]; then args=("${PROXY_ARGS[@]}"); else args=("${PW_ARGS[@]}"); fi
   out=$(render "${args[@]}")
-  [ "$(ingress_count "$out")" -eq 2 ] && ok "$mode: two Ingresses (studio + agent API)" || bad "$mode: Ingress count"
+  [ "$(ingress_count "$out")" -eq 3 ] && ok "$mode: three Ingresses (studio, agent API, deploy)" || bad "$mode: Ingress count"
   agent=$(echo "$out" | docs | awk '/name: t-sg-agent-studio-agent-api$/{f=1} f')
   echo "$agent" | grep -q 'path: /v1/agents$' && ok "$mode: agent Ingress serves /v1/agents" || bad "$mode: agent path"
   echo "$agent" | grep -q 'name: agent-api' && ok "$mode: agent Ingress -> agent-api port" || bad "$mode: agent port"
@@ -161,7 +161,7 @@ for mode in proxy password; do
   marked=$(echo "$out" | docs | grep -c 'external-dns.alpha.kubernetes.io/hostname: s-c1.example.com')
   src=$(echo "$out" | docs | grep -c 'ingress-hostname-source: annotation-only')
   ttl=$(echo "$out" | docs | grep -c 'external-dns.alpha.kubernetes.io/ttl: "60"')
-  [ "$marked" -eq 2 ] && [ "$src" -eq 2 ] && [ "$ttl" -eq 2 ] && ok "$mode: every Ingress has the external-dns marks" || bad "$mode: external-dns marks on $marked/$src/$ttl of 2 Ingresses"
+  [ "$marked" -eq 3 ] && [ "$src" -eq 3 ] && [ "$ttl" -eq 3 ] && ok "$mode: every Ingress has the external-dns marks" || bad "$mode: external-dns marks on $marked/$src/$ttl of 3 Ingresses"
   echo "$out" | docs | awk '/name: t-sg-agent-studio$/{f=1} /name: t-sg-agent-studio-agent-api$/{f=0} f' | grep -q 'proxy-read-timeout: "130"' && ok "$mode: studio Ingress read timeout 130 s" || bad "$mode: studio timeout"
   echo "$out" | docs | awk '/name: t-sg-agent-studio$/{f=1} /name: t-sg-agent-studio-agent-api$/{f=0} f' | grep -q 'proxy-buffer-size: 16k' && ok "$mode: studio Ingress has room for a renewed sign-in" || bad "$mode: studio buffer"
 done
@@ -189,5 +189,74 @@ if render "${PW_ARGS[@]}" --set auth.builderGroups=ops >/dev/null 2>&1; then bad
 # The builder groups never reach an Ingress (auth-url carries no allowed_groups).
 out=$(render "${PROXY_ARGS[@]}" --set auth.builderGroups=studio-builders)
 echo "$out" | docs | grep -q 'allowed_groups\|studio-builders' && bad "builder groups leak into an Ingress" || ok "builder groups never in an Ingress"
+# 22. Search my documents: RAG_SOURCES is passed through; no RAG stack means an empty value, and the chart
+#     never requires a key (the keys come from the optional existingSecret, as RAG_KEY_<ID>).
+out=$(render --set auth.mode=password --set ingress.host=s.example.com)
+echo "$out" | grep -A1 "name: RAG_SOURCES" | grep -q 'value: ""' && ok "no RAG stack: RAG_SOURCES empty" || bad "RAG_SOURCES empty by default"
+echo "$out" | grep -q "RAG_KEY" && bad "chart names a RAG key by default" || ok "no RAG key named by default"
+rag_values=$(mktemp)
+cat > "$rag_values" <<'YAML'
+studio:
+  ragSources: '[{"id":"docs","label":"My documents","url":"http://rag.svc.cluster.local:8000"}]'
+YAML
+out=$(render --set auth.mode=password --set ingress.host=s.example.com -f "$rag_values")
+echo "$out" | grep -A1 "name: RAG_SOURCES" | grep -qF 'value: "[{\"id\":\"docs\",\"label\":\"My documents\",\"url\":\"http://rag.svc.cluster.local:8000\"}]"' \
+  && ok "one RAG source passed as JSON text" || bad "RAG_SOURCES value"
+echo "$out" | grep -q "secretKeyRef" && bad "chart adds a secretKeyRef" || ok "chart adds no secretKeyRef (keys come from existingSecret)"
+out_secret=$(render --set auth.mode=password --set ingress.host=s.example.com -f "$rag_values" --set existingSecret=studio-secrets)
+echo "$out_secret" | grep -A3 "secretRef:" | grep -q "optional: true" && ok "keys Secret still optional with a source" || bad "keys Secret required"
+rm -f "$rag_values"
 
+# 25. Release 0.1.5: the new studio settings and the public deploy path (AGENT-AS-CODE 5.2).
+out=$(render "${PW_ARGS[@]}")
+echo "$out" | grep -q 'helm.sh/chart: sg-agent-studio-0.1.8' && ok "chart 0.1.8" || bad "chart version 0.1.8"
+echo "$out" | grep -A1 'name: RUN_TTL_DAYS' | grep -q 'value: "30"' && ok "run retention default 30 days (RUN_TTL_DAYS)" || bad "run retention default"
+echo "$out" | grep -A1 'name: CHAT_RETENTION_DAYS' | grep -q 'value: "90"' && ok "chat retention default 90 days" || bad "chat retention default"
+echo "$out" | grep -A1 'name: SKILL_SOURCE_HOSTS' | grep -q 'value: "api.github.com"' && ok "skill source hosts default" || bad "skill source default"
+echo "$out" | grep -A1 'name: MODELS_WITHOUT_TOOLS' | grep -q 'value: ""' && ok "models without tools empty by default" || bad "models without tools default"
+echo "$out" | grep -A1 'name: STUDIO_TOOL_HOSTS' | grep -q 'value: ""' && ok "API tools off by default (no tool hosts)" || bad "tool hosts default"
+# STUDIO_SECRETS_KEY is not a chart value: it arrives through the optional platform Secret (envFrom).
+echo "$out" | grep -q 'STUDIO_SECRETS_KEY' && bad "STUDIO_SECRETS_KEY must not be set in the chart" || ok "STUDIO_SECRETS_KEY comes from the platform Secret only"
+out_s=$(render "${PW_ARGS[@]}" --set existingSecret=sec-studio)
+echo "$out_s" | grep -A3 'envFrom:' | grep -q 'name: "sec-studio"' && ok "envFrom carries the platform Secret" || bad "envFrom Secret"
+echo "$out_s" | grep -A3 'envFrom:' | grep -q 'optional: true' && ok "platform Secret (with STUDIO_SECRETS_KEY) is optional" || bad "platform Secret optional"
+TH=$(mktemp "${TMPDIR:-/tmp}/th.XXXXXX.yaml")
+printf 'auth:\n  mode: password\ningress:\n  host: s.example.com\nstudio:\n  toolHosts: "api.example.com\\n *.shop.example.com, cluster:billing.shop.svc.cluster.local"\n  chatRetentionDays: 0\n' > "$TH"
+out=$(render -f "$TH")
+rm -f "$TH"
+echo "$out" | grep -A1 'name: STUDIO_TOOL_HOSTS' | grep -q 'value: "api.example.com,\*.shop.example.com,cluster:billing.shop.svc.cluster.local"' && ok "tool hosts: lines and spaces become commas" || bad "tool hosts normalised"
+echo "$out" | grep -A1 'name: CHAT_RETENTION_DAYS' | grep -q 'value: "0"' && ok "chat retention 0 = keep" || bad "chat retention 0"
+# /v1/deploy (AGENT-AS-CODE 5.2): its own Ingress, on the studio listener (port http), never behind the Auth
+# Proxy, 1 MB body, a read timeout long enough for a publish (the golden check runs inside the request).
+PUB=$(render "${PW_ARGS[@]}" --set studio.publishCheck=evals)
+echo "$PUB" | grep -A1 'name: PUBLISH_CHECK' | grep -q 'value: "evals"' && ok "PUBLISH_CHECK from the chart value" || bad "PUBLISH_CHECK value"
+echo "$out" | grep -A1 'name: PUBLISH_CHECK' | grep -q 'value: "golden"' && ok "PUBLISH_CHECK default golden" || bad "PUBLISH_CHECK default"
+for mode in password proxy; do
+  if [ $mode = proxy ]; then args=("${PROXY_ARGS[@]}"); else args=("${PW_ARGS[@]}"); fi
+  out=$(render "${args[@]}")
+  dep=$(echo "$out" | docs | awk '/name: t-sg-agent-studio-deploy$/{f=1} f')
+  echo "$dep" | grep -q 'path: /v1/deploy$' && ok "$mode: /v1/deploy Ingress exists" || bad "$mode: deploy Ingress"
+  echo "$dep" | grep -A8 'backend:' | grep -q 'name: http$' && ok "$mode: /v1/deploy -> studio listener (port http)" || bad "$mode: deploy port"
+  echo "$dep" | grep -q 'agent-api' && bad "$mode: /v1/deploy on the agent listener" || ok "$mode: /v1/deploy not on the agent listener"
+  echo "$dep" | grep -q 'auth-url\|auth-signin\|auth-response' && bad "$mode: /v1/deploy has auth annotations" || ok "$mode: /v1/deploy has no auth annotations"
+  echo "$dep" | grep -q 'proxy-body-size: 1m' && ok "$mode: /v1/deploy body 1 MB" || bad "$mode: deploy body"
+  echo "$dep" | grep -q 'proxy-read-timeout: "600"' && ok "$mode: /v1/deploy read timeout 600 s" || bad "$mode: deploy timeout"
+  echo "$dep" | grep -q 'external-dns.alpha.kubernetes.io/hostname: s-c1.example.com' && ok "$mode: /v1/deploy has external-dns mark" || bad "$mode: deploy external-dns"
+  agent=$(echo "$out" | docs | awk '/name: t-sg-agent-studio-agent-api$/{f=1} /name: t-sg-agent-studio-deploy$/{exit} f')
+  echo "$agent" | grep -q '/v1/deploy' && bad "$mode: /v1/deploy still on the agent Ingress" || ok "$mode: agent Ingress has no /v1/deploy"
+  studio=$(echo "$out" | docs | awk '/name: t-sg-agent-studio-agent-api$/{exit} {print}')
+  echo "$studio" | grep -q '/v1/deploy' && bad "$mode: /v1/deploy on the studio UI Ingress" || ok "$mode: /v1/deploy not on the studio UI Ingress"
+  n=$(echo "$out" | grep -c '^kind: Ingress$'); [ "$n" -eq 3 ] && ok "$mode: three Ingresses" || bad "$mode: Ingress count $n"
+done
+
+# The studio UI Ingress answers a renewed Auth Proxy session: 16k buffers (the 4k default gave 502).
+out=$(render "${PROXY_ARGS[@]}")
+echo "$out" | docs | awk '/name: t-sg-agent-studio-agent-api$/{exit} {print}' | grep -q 'proxy-buffer-size: "\?16k"\?' && ok "studio Ingress buffer 16k" || bad "studio Ingress buffer"
+# The table mode defaults to existing, as the code does: a chart installed without it never tries to create a table.
+out=$(render "${PW_ARGS[@]}")
+echo "$out" | grep -A1 'name: STUDIO_TABLE_MODE' | grep -q 'value: "existing"' && ok "table mode defaults to existing" || bad "table mode default"
+# The release images: studio and step at 0.1.8; the mlflow experiment name is set.
+echo "$out" | grep -q "sg-agent-studio:0.1.8" && ok "studio image 0.1.8" || bad "studio image 0.1.8"
+echo "$out" | grep -q "sg-agent-studio-step:0.1.8" && ok "step image 0.1.8" || bad "step image 0.1.8"
+echo "$out" | grep -A1 'name: MLFLOW_EXPERIMENT_NAME' | grep -q 'value: "agent-studio"' && ok "mlflow experiment name" || bad "mlflow experiment name"
 exit $fail

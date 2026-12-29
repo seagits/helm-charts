@@ -26,5 +26,7 @@ check "password, node placement and IRSA role" $PW --set-json 'nodeSelector={"po
 check "proxy, Auth Proxy attach" $PROXY "${PROXY_URLS[@]}"
 check "proxy, Auth Proxy with MLflow and Evals block" $PROXY "${PROXY_URLS[@]}" --set studio.mlflowTrackingUri=http://mlflow.ml.svc.cluster.local:5000 --set studio.evalsUrl=http://evals.ev.svc.cluster.local:8080 --set studio.evalsGate=block --set studio.evalsSuite=agent-gate
 check "proxy, builder groups, leaf host and agent API Ingress" $PROXY "${PROXY_URLS[@]}" --set auth.builderGroups=studio-builders --set ingress.leafHost=studio-c1.example.com --set ingress.tlsSecret=tls-studio --set studio.publicUrl=https://studio.example.com
+check "password, tools, retention and deploy path" $PW --set studio.toolHosts=api.example.com --set studio.chatRetentionDays=0 --set studio.modelsWithoutTools=nova-lite
+check "proxy, publish check evals and deploy path" $PROXY "${PROXY_URLS[@]}" --set studio.publishCheck=evals --set studio.evalsUrl=http://evals.ev.svc.cluster.local:8080 --set studio.evalsGate=warn --set studio.evalsSuite=agent-gate
 check "password, owner label and optional Secret" $PW --set seagit.deploymentId=dep123 --set existingSecret=sec-studio
 echo "ALL STRICT CHECKS PASSED"
