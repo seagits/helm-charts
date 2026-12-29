@@ -93,6 +93,9 @@ studio:
   skillSourceHosts: "api.github.com"
   # MODELS_WITHOUT_TOOLS: model aliases that get skills inline, never load_skill (comma separated).
   modelsWithoutTools: ""
+  # PUBLISH_CHECK: what a publish from code checks when the agent has golden rows: golden | evals | both.
+  # evals and both need the Evals gate (evalsUrl and evalsSuite); the record refuses them without an Evals stack.
+  publishCheck: "golden"
   # STUDIO_SECRETS_KEY (base64 of 32 bytes) is not a value here: the platform puts it in existingSecret, generated once.
 
 # Secrets the platform generates and stores (Kubernetes Secret with these keys, all optional):
@@ -126,6 +129,11 @@ probes:
 # (no Auth Proxy, key only); the Service exposes it as port agent-api.
 agentApi:
   port: 8081
+
+# The public deploy routes (/v1/deploy): seconds before nginx gives up on a publish. A publish runs the golden
+# check (up to 200 rows, each a model call) inside the request, so this is long. Not measured yet.
+deployApi:
+  timeoutSeconds: 600
 
 service:
   port: 80

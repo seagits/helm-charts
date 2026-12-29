@@ -148,7 +148,7 @@ PW_ARGS=(--set auth.mode=password --set ingress.host=s.example.com --set ingress
 for mode in proxy password; do
   if [ $mode = proxy ]; then args=("${PROXY_ARGS[@]}"); else args=("${PW_ARGS[@]}"); fi
   out=$(render "${args[@]}")
-  [ "$(ingress_count "$out")" -eq 2 ] && ok "$mode: two Ingresses (studio + agent API)" || bad "$mode: Ingress count"
+  [ "$(ingress_count "$out")" -eq 3 ] && ok "$mode: three Ingresses (studio, agent API, deploy)" || bad "$mode: Ingress count"
   agent=$(echo "$out" | docs | awk '/name: t-sg-agent-studio-agent-api$/{f=1} f')
   echo "$agent" | grep -q 'path: /v1/agents$' && ok "$mode: agent Ingress serves /v1/agents" || bad "$mode: agent path"
   echo "$agent" | grep -q 'name: agent-api' && ok "$mode: agent Ingress -> agent-api port" || bad "$mode: agent port"
@@ -161,7 +161,7 @@ for mode in proxy password; do
   marked=$(echo "$out" | docs | grep -c 'external-dns.alpha.kubernetes.io/hostname: s-c1.example.com')
   src=$(echo "$out" | docs | grep -c 'ingress-hostname-source: annotation-only')
   ttl=$(echo "$out" | docs | grep -c 'external-dns.alpha.kubernetes.io/ttl: "60"')
-  [ "$marked" -eq 2 ] && [ "$src" -eq 2 ] && [ "$ttl" -eq 2 ] && ok "$mode: every Ingress has the external-dns marks" || bad "$mode: external-dns marks on $marked/$src/$ttl of 2 Ingresses"
+  [ "$marked" -eq 3 ] && [ "$src" -eq 3 ] && [ "$ttl" -eq 3 ] && ok "$mode: every Ingress has the external-dns marks" || bad "$mode: external-dns marks on $marked/$src/$ttl of 3 Ingresses"
   echo "$out" | docs | awk '/name: t-sg-agent-studio$/{f=1} /name: t-sg-agent-studio-agent-api$/{f=0} f' | grep -q 'proxy-read-timeout: "130"' && ok "$mode: studio Ingress read timeout 130 s" || bad "$mode: studio timeout"
 done
 # The studio Ingress keeps the Auth Proxy annotations in proxy mode, and has none in password mode.
@@ -224,15 +224,27 @@ out=$(render -f "$TH")
 rm -f "$TH"
 echo "$out" | grep -A1 'name: STUDIO_TOOL_HOSTS' | grep -q 'value: "api.example.com,\*.shop.example.com,cluster:billing.shop.svc.cluster.local"' && ok "tool hosts: lines and spaces become commas" || bad "tool hosts normalised"
 echo "$out" | grep -A1 'name: CHAT_RETENTION_DAYS' | grep -q 'value: "0"' && ok "chat retention 0 = keep" || bad "chat retention 0"
-# /v1/deploy: on the agent-API Ingress only, never on the studio UI Ingress, no auth annotations.
+# /v1/deploy (AGENT-AS-CODE 5.2): its own Ingress, on the studio listener (port http), never behind the Auth
+# Proxy, 1 MB body, a read timeout long enough for a publish (the golden check runs inside the request).
+PUB=$(render "${PW_ARGS[@]}" --set studio.publishCheck=evals)
+echo "$PUB" | grep -A1 'name: PUBLISH_CHECK' | grep -q 'value: "evals"' && ok "PUBLISH_CHECK from the chart value" || bad "PUBLISH_CHECK value"
+echo "$out" | grep -A1 'name: PUBLISH_CHECK' | grep -q 'value: "golden"' && ok "PUBLISH_CHECK default golden" || bad "PUBLISH_CHECK default"
 for mode in password proxy; do
   if [ $mode = proxy ]; then args=("${PROXY_ARGS[@]}"); else args=("${PW_ARGS[@]}"); fi
   out=$(render "${args[@]}")
-  agent=$(echo "$out" | docs | awk '/name: t-sg-agent-studio-agent-api$/{f=1} f')
+  dep=$(echo "$out" | docs | awk '/name: t-sg-agent-studio-deploy$/{f=1} f')
+  echo "$dep" | grep -q 'path: /v1/deploy$' && ok "$mode: /v1/deploy Ingress exists" || bad "$mode: deploy Ingress"
+  echo "$dep" | grep -A8 'backend:' | grep -q 'name: http$' && ok "$mode: /v1/deploy -> studio listener (port http)" || bad "$mode: deploy port"
+  echo "$dep" | grep -q 'agent-api' && bad "$mode: /v1/deploy on the agent listener" || ok "$mode: /v1/deploy not on the agent listener"
+  echo "$dep" | grep -q 'auth-url\|auth-signin\|auth-response' && bad "$mode: /v1/deploy has auth annotations" || ok "$mode: /v1/deploy has no auth annotations"
+  echo "$dep" | grep -q 'proxy-body-size: 1m' && ok "$mode: /v1/deploy body 1 MB" || bad "$mode: deploy body"
+  echo "$dep" | grep -q 'proxy-read-timeout: "600"' && ok "$mode: /v1/deploy read timeout 600 s" || bad "$mode: deploy timeout"
+  echo "$dep" | grep -q 'external-dns.alpha.kubernetes.io/hostname: s-c1.example.com' && ok "$mode: /v1/deploy has external-dns mark" || bad "$mode: deploy external-dns"
+  agent=$(echo "$out" | docs | awk '/name: t-sg-agent-studio-agent-api$/{f=1} /name: t-sg-agent-studio-deploy$/{exit} f')
+  echo "$agent" | grep -q '/v1/deploy' && bad "$mode: /v1/deploy still on the agent Ingress" || ok "$mode: agent Ingress has no /v1/deploy"
   studio=$(echo "$out" | docs | awk '/name: t-sg-agent-studio-agent-api$/{exit} {print}')
-  echo "$agent" | grep -q 'path: /v1/deploy$' && ok "$mode: /v1/deploy on the agent-API Ingress" || bad "$mode: /v1/deploy path"
   echo "$studio" | grep -q '/v1/deploy' && bad "$mode: /v1/deploy on the studio UI Ingress" || ok "$mode: /v1/deploy not on the studio UI Ingress"
-  echo "$agent" | grep -q 'auth-url\|auth-signin' && bad "$mode: /v1/deploy Ingress has auth annotations" || ok "$mode: /v1/deploy Ingress has no auth annotations"
+  n=$(echo "$out" | grep -c '^kind: Ingress$'); [ "$n" -eq 3 ] && ok "$mode: three Ingresses" || bad "$mode: Ingress count $n"
 done
 
 exit $fail
