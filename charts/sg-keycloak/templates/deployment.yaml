@@ -174,12 +174,15 @@ spec:
                   key: KC_BOOTSTRAP_ADMIN_PASSWORD
             - name: JAVA_OPTS_APPEND
               value: {{ .Values.jvmOptions | quote }}
-            {{- if or .Values.realm.smtp.existingSecret .Values.realm.smtp.password }}
+            {{- if .Values.realm.smtp.host }}
             - name: SMTP_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: {{ include "sg-keycloak.secretName" (dict "existing" .Values.realm.smtp.existingSecret "root" $) }}
                   key: SMTP_PASSWORD
+                  {{- if not .Values.realm.smtp.user }}
+                  optional: true # an email server without a login has no password
+                  {{- end }}
             {{- end }}
             {{- if .Values.realm.identityProviders.google.enabled }}
             - name: GOOGLE_CLIENT_SECRET

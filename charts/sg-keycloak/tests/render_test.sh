@@ -94,4 +94,10 @@ pass "unknown keycloakVersion refused"
 # AWS database: the cannot-reach message names the security group; other databases do not get the hint.
 grep -q 'name: DB_HINT' "$OUT" || fail "AWS hint missing for caBundle aws"
 pass "AWS cannot-reach hint present"
+# Secrets Seagit does not store when empty must not be asked for: the pod would never start.
+smtp() { helm template kc "$CHART" -f "$VALUES" --set realm.smtp.existingSecret=sec-x "$@" | grep -A6 'name: SMTP_PASSWORD' || true; }
+[ -z "$(smtp --set realm.smtp.host=)" ] || fail "SMTP_PASSWORD asked for without an email server"
+smtp --set realm.smtp.host=mail.example.com --set realm.smtp.user= | grep -q 'optional: true' || fail "an email server without a login needs no password"
+if smtp --set realm.smtp.host=mail.example.com --set realm.smtp.user=u | grep -q optional; then fail "an email login needs its password"; fi
+pass "SMTP password only when needed"
 echo "ALL RENDER CHECKS PASSED"

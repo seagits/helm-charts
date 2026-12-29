@@ -18,4 +18,5 @@ check "three replicas" --set replicas=3
 check "admin list" --set 'ingress.adminAllowedCidrs={203.0.113.10,10.0.0.0/8}'
 check "node pool" --set nodeSelector.pool=builds --set 'tolerations[0].key=pool,tolerations[0].operator=Exists'
 check "database without TLS, waiting" --set database.sslMode=disable --set database.caBundle=none --set database.waitSeconds=600
+check "email server without login" --set realm.smtp.host=mail.example.com --set realm.smtp.user= --set realm.smtp.existingSecret=x
 echo "ALL STRICT CHECKS PASSED"
