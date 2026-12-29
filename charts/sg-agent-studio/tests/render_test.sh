@@ -163,6 +163,7 @@ for mode in proxy password; do
   ttl=$(echo "$out" | docs | grep -c 'external-dns.alpha.kubernetes.io/ttl: "60"')
   [ "$marked" -eq 3 ] && [ "$src" -eq 3 ] && [ "$ttl" -eq 3 ] && ok "$mode: every Ingress has the external-dns marks" || bad "$mode: external-dns marks on $marked/$src/$ttl of 3 Ingresses"
   echo "$out" | docs | awk '/name: t-sg-agent-studio$/{f=1} /name: t-sg-agent-studio-agent-api$/{f=0} f' | grep -q 'proxy-read-timeout: "130"' && ok "$mode: studio Ingress read timeout 130 s" || bad "$mode: studio timeout"
+  echo "$out" | docs | awk '/name: t-sg-agent-studio$/{f=1} /name: t-sg-agent-studio-agent-api$/{f=0} f' | grep -q 'proxy-buffer-size: 16k' && ok "$mode: studio Ingress has room for a renewed sign-in" || bad "$mode: studio buffer"
 done
 # The studio Ingress keeps the Auth Proxy annotations in proxy mode, and has none in password mode.
 out=$(render "${PROXY_ARGS[@]}")
