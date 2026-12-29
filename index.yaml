@@ -511,6 +511,22 @@ entries:
   sg-keycloak:
   - apiVersion: v2
     appVersion: 26.8.4
+    created: "2026-12-29T20:53:34.852602733Z"
+    description: 'Seagit Keycloak stack: Keycloak (optimized build, clustered sessions,
+      management port private) on a PostgreSQL you choose (Seagit Database stack,
+      AWS RDS/Aurora, or any Postgres), with a first realm imported once'
+    digest: 3901f5068eb92a10486464c46d2113c74515a8546584849988eb0a5fbada4e5a
+    maintainers:
+    - email: contact@seagit.com
+      name: Seagit
+      url: https://charts.seagit.com
+    name: sg-keycloak
+    type: application
+    urls:
+    - https://github.com/seagits/helm-charts/releases/download/sg-keycloak-0.1.5/sg-keycloak-0.1.5.tgz
+    version: 0.1.5
+  - apiVersion: v2
+    appVersion: 26.8.4
     created: "2026-12-29T20:27:00.033071814Z"
     description: 'Seagit Keycloak stack: Keycloak (optimized build, clustered sessions,
       management port private) on a PostgreSQL you choose (Seagit Database stack,
@@ -802,4 +818,4 @@ entries:
     urls:
     - https://github.com/seagits/helm-charts/releases/download/sg-stateful-0.1.0/sg-stateful-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-29T20:27:00.033199031Z"
+generated: "2026-12-29T20:53:34.852686157Z"
