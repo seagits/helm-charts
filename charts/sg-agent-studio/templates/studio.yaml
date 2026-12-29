@@ -101,6 +101,15 @@ spec:
             # Document sources (docs/RAG-STEP.md). Empty = none; the keys are optional (see existingSecret).
             - name: RAG_SOURCES
               value: {{ .Values.studio.ragSources | quote }}
+            # Comma separated; a line break or a space between entries becomes a comma.
+            - name: STUDIO_TOOL_HOSTS
+              value: {{ regexReplaceAll "[\\s,]+" (default "" .Values.studio.toolHosts) "," | trimAll "," | quote }}
+            - name: CHAT_RETENTION_DAYS
+              value: {{ .Values.studio.chatRetentionDays | quote }}
+            - name: SKILL_SOURCE_HOSTS
+              value: {{ .Values.studio.skillSourceHosts | quote }}
+            - name: MODELS_WITHOUT_TOOLS
+              value: {{ .Values.studio.modelsWithoutTools | quote }}
           {{- /* optional: a Secret the platform has not stored yet (no Evals, no sign-in password) must not stop the pod */}}
           {{- with .Values.existingSecret }}
           envFrom:
@@ -251,6 +260,14 @@ spec:
       http:
         paths:
           - path: /v1/agents
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "sg-agent-studio.fullname" . }}
+                port:
+                  name: agent-api
+          # The public deploy routes (AGENT-AS-CODE 5.2): a deploy credential, no sign-in cookie or identity header.
+          - path: /v1/deploy
             pathType: Prefix
             backend:
               service:

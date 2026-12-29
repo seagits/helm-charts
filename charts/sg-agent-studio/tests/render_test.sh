@@ -206,4 +206,33 @@ out_secret=$(render --set auth.mode=password --set ingress.host=s.example.com -f
 echo "$out_secret" | grep -A3 "secretRef:" | grep -q "optional: true" && ok "keys Secret still optional with a source" || bad "keys Secret required"
 rm -f "$rag_values"
 
+# 25. Release 0.1.5: the new studio settings and the public deploy path (AGENT-AS-CODE 5.2).
+out=$(render "${PW_ARGS[@]}")
+echo "$out" | grep -q 'helm.sh/chart: sg-agent-studio-0.1.5' && ok "chart 0.1.5" || bad "chart version 0.1.5"
+echo "$out" | grep -A1 'name: CHAT_RETENTION_DAYS' | grep -q 'value: "90"' && ok "chat retention default 90 days" || bad "chat retention default"
+echo "$out" | grep -A1 'name: SKILL_SOURCE_HOSTS' | grep -q 'value: "api.github.com"' && ok "skill source hosts default" || bad "skill source default"
+echo "$out" | grep -A1 'name: MODELS_WITHOUT_TOOLS' | grep -q 'value: ""' && ok "models without tools empty by default" || bad "models without tools default"
+echo "$out" | grep -A1 'name: STUDIO_TOOL_HOSTS' | grep -q 'value: ""' && ok "API tools off by default (no tool hosts)" || bad "tool hosts default"
+# STUDIO_SECRETS_KEY is not a chart value: it arrives through the optional platform Secret (envFrom).
+echo "$out" | grep -q 'STUDIO_SECRETS_KEY' && bad "STUDIO_SECRETS_KEY must not be set in the chart" || ok "STUDIO_SECRETS_KEY comes from the platform Secret only"
+out_s=$(render "${PW_ARGS[@]}" --set existingSecret=sec-studio)
+echo "$out_s" | grep -A3 'envFrom:' | grep -q 'name: "sec-studio"' && ok "envFrom carries the platform Secret" || bad "envFrom Secret"
+echo "$out_s" | grep -A3 'envFrom:' | grep -q 'optional: true' && ok "platform Secret (with STUDIO_SECRETS_KEY) is optional" || bad "platform Secret optional"
+TH=$(mktemp "${TMPDIR:-/tmp}/th.XXXXXX.yaml")
+printf 'auth:\n  mode: password\ningress:\n  host: s.example.com\nstudio:\n  toolHosts: "api.example.com\\n *.shop.example.com, cluster:billing.shop.svc.cluster.local"\n  chatRetentionDays: 0\n' > "$TH"
+out=$(render -f "$TH")
+rm -f "$TH"
+echo "$out" | grep -A1 'name: STUDIO_TOOL_HOSTS' | grep -q 'value: "api.example.com,\*.shop.example.com,cluster:billing.shop.svc.cluster.local"' && ok "tool hosts: lines and spaces become commas" || bad "tool hosts normalised"
+echo "$out" | grep -A1 'name: CHAT_RETENTION_DAYS' | grep -q 'value: "0"' && ok "chat retention 0 = keep" || bad "chat retention 0"
+# /v1/deploy: on the agent-API Ingress only, never on the studio UI Ingress, no auth annotations.
+for mode in password proxy; do
+  if [ $mode = proxy ]; then args=("${PROXY_ARGS[@]}"); else args=("${PW_ARGS[@]}"); fi
+  out=$(render "${args[@]}")
+  agent=$(echo "$out" | docs | awk '/name: t-sg-agent-studio-agent-api$/{f=1} f')
+  studio=$(echo "$out" | docs | awk '/name: t-sg-agent-studio-agent-api$/{exit} {print}')
+  echo "$agent" | grep -q 'path: /v1/deploy$' && ok "$mode: /v1/deploy on the agent-API Ingress" || bad "$mode: /v1/deploy path"
+  echo "$studio" | grep -q '/v1/deploy' && bad "$mode: /v1/deploy on the studio UI Ingress" || ok "$mode: /v1/deploy not on the studio UI Ingress"
+  echo "$agent" | grep -q 'auth-url\|auth-signin' && bad "$mode: /v1/deploy Ingress has auth annotations" || ok "$mode: /v1/deploy Ingress has no auth annotations"
+done
+
 exit $fail

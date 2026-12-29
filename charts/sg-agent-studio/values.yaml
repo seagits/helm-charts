@@ -84,6 +84,16 @@ studio:
   # RAG_SOURCES: the document sources of Search my documents steps, a JSON list of {id, label, url}
   # ("" = none). Each source's key is not here: the platform puts it in existingSecret as RAG_KEY_<ID>.
   ragSources: ""
+  # STUDIO_TOOL_HOSTS: the web addresses agents may call (Tools). Comma or line separated; "" = API tools off.
+  # Entries: api.example.com, *.example.com, cluster:name.svc.cluster.local. Checked by the form before it arrives.
+  toolHosts: ""
+  # CHAT_RETENTION_DAYS: chat items expire this many days after their last message. 0 = keep until deleted.
+  chatRetentionDays: 90
+  # SKILL_SOURCE_HOSTS: API hosts a skill source may be read from (https only).
+  skillSourceHosts: "api.github.com"
+  # MODELS_WITHOUT_TOOLS: model aliases that get skills inline, never load_skill (comma separated).
+  modelsWithoutTools: ""
+  # STUDIO_SECRETS_KEY (base64 of 32 bytes) is not a value here: the platform puts it in existingSecret, generated once.
 
 # Secrets the platform generates and stores (Kubernetes Secret with these keys, all optional):
 # GATEWAY_API_KEY, STUDIO_ADMIN_PASSWORD, STUDIO_SESSION_SECRET, EVALS_API_KEY.
