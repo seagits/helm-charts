@@ -44,6 +44,27 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- default .Release.Namespace (default .Values.steps.namespace .Values.studio.stepNamespace) -}}
 {{- end -}}
 
+{{/* The public address of the agent API (the SDK base_url is this + /v1/agents/{id}). Defaults to the studio host. */}}
+{{- define "sg-agent-studio.publicUrl" -}}
+{{- if .Values.studio.publicUrl -}}
+{{- .Values.studio.publicUrl -}}
+{{- else if .Values.ingress.host -}}
+{{- printf "https://%s" .Values.ingress.host -}}
+{{- end -}}
+{{- end -}}
+
+{{/* external-dns marks for every Ingress of the studio (YAML map text, "{}" when there is no leaf host).
+     external-dns publishes the per-cluster name only; Seagit points the app's name at it. */}}
+{{- define "sg-agent-studio.externalDnsAnnotations" -}}
+{{- $ann := dict -}}
+{{- with .Values.ingress.leafHost -}}
+{{- $_ := set $ann "external-dns.alpha.kubernetes.io/hostname" . -}}
+{{- $_ := set $ann "external-dns.alpha.kubernetes.io/ingress-hostname-source" "annotation-only" -}}
+{{- $_ := set $ann "external-dns.alpha.kubernetes.io/ttl" "60" -}}
+{{- end -}}
+{{- toYaml $ann -}}
+{{- end -}}
+
 {{/* Refuse to render a studio that is not behind sign-in. */}}
 {{- define "sg-agent-studio.requireAuth" -}}
 {{- if not (or (eq .Values.auth.mode "proxy") (eq .Values.auth.mode "password")) -}}
@@ -51,6 +72,9 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 {{- if and (eq .Values.auth.mode "proxy") (or (not .Values.auth.authAnnotations) (not .Values.ingress.host) (not .Values.auth.trustedProxyCidrs)) -}}
 {{- fail "sg-agent-studio: auth.mode proxy needs auth.authAnnotations (the Auth Proxy attach), auth.trustedProxyCidrs and ingress.host." -}}
+{{- end -}}
+{{- if and (ne .Values.auth.mode "proxy") .Values.auth.builderGroups -}}
+{{- fail "sg-agent-studio: auth.builderGroups needs auth.mode proxy (the password sign-in has one admin)." -}}
 {{- end -}}
 {{- if and (ne .Values.studio.evalsGate "off") (or (not .Values.studio.evalsUrl) (not .Values.studio.evalsSuite)) -}}
 {{- fail "sg-agent-studio: an Evals gate (warn or block) needs studio.evalsUrl and studio.evalsSuite." -}}

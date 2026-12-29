@@ -22,6 +22,11 @@ auth:
   # proxy mode: the address range the studio trusts identity headers from (STUDIO_TRUSTED_PROXY_CIDRS).
   # Set it to the pod address range the ingress controller (the Auth Proxy's entrance) uses.
   trustedProxyCidrs: ""
+  # proxy mode only: the Auth Proxy groups that may edit agents and open the chat page for groups
+  # (STUDIO_BUILDER_GROUPS, comma separated, Keycloak group names). EMPTY = every signed-in person is a
+  # builder (as before); chat for groups cannot be switched on then. Never sent to the Ingress: auth-url
+  # carries no allowed_groups, so chat-only people reach /chat and the agent API.
+  builderGroups: ""
 
 ingress:
   enabled: true
@@ -59,6 +64,8 @@ steps:
 # Non-secret studio settings, passed through as environment variables (the interface contract in
 # sg-agent-studio/docs/DESIGN.md). The record fills these.
 studio:
+  # STUDIO_PUBLIC_URL: the https address the agent API is published at. "" = https://<ingress.host>.
+  publicUrl: ""
   region: ""
   table: ""
   tableMode: "new"        # new | existing
@@ -103,6 +110,12 @@ probes:
   readyPath: /readyz
   port: 8080
 
+# The agent API listener (AGENT_API_PORT): /v1/agents chat completions and healthz only. Its own Ingress
+# (no Auth Proxy, key only); the Service exposes it as port agent-api.
+agentApi:
+  port: 8081
+
 service:
   port: 80
   targetPort: 8080
+  agentApiPort: 81

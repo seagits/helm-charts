@@ -25,5 +25,6 @@ check "password, steps allowed to the internet" $PW --set steps.allowInternet=tr
 check "password, node placement and IRSA role" $PW --set-json 'nodeSelector={"pool":"builds"}' --set-json 'tolerations=[{"key":"pool","operator":"Exists"}]' --set serviceAccount.roleArn=arn:aws:iam::123456789012:role/sgs-abc
 check "proxy, Auth Proxy attach" $PROXY "${PROXY_ANN[@]}" --set auth.trustedProxyCidrs=10.244.0.0/16
 check "proxy, Auth Proxy with MLflow and Evals block" $PROXY "${PROXY_ANN[@]}" --set auth.trustedProxyCidrs=10.244.0.0/16 --set studio.mlflowTrackingUri=http://mlflow.ml.svc.cluster.local:5000 --set studio.evalsUrl=http://evals.ev.svc.cluster.local:8080 --set studio.evalsGate=block --set studio.evalsSuite=agent-gate
+check "proxy, builder groups, leaf host and agent API Ingress" $PROXY "${PROXY_ANN[@]}" --set auth.trustedProxyCidrs=10.244.0.0/16 --set auth.builderGroups=studio-builders --set ingress.leafHost=studio-c1.example.com --set ingress.tlsSecret=tls-studio --set studio.publicUrl=https://studio.example.com
 check "password, owner label and optional Secret" $PW --set seagit.deploymentId=dep123 --set existingSecret=sec-studio
 echo "ALL STRICT CHECKS PASSED"
