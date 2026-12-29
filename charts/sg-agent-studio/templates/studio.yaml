@@ -162,6 +162,12 @@ metadata:
     {{- $p := splitn ":" 2 . }}
     {{- $_ := set $ann (trim $p._0) (trimAll "'" (trim $p._1)) }}
     {{- end }}
+    {{- /* external-dns publishes the per-cluster name only; Seagit points the app's name at it */}}
+    {{- with .Values.ingress.leafHost }}
+    {{- $_ := set $ann "external-dns.alpha.kubernetes.io/hostname" . }}
+    {{- $_ := set $ann "external-dns.alpha.kubernetes.io/ingress-hostname-source" "annotation-only" }}
+    {{- $_ := set $ann "external-dns.alpha.kubernetes.io/ttl" "60" }}
+    {{- end }}
     {{- range $k, $v := .Values.ingress.annotations }}
     {{- $_ := set $ann $k $v }}
     {{- end }}

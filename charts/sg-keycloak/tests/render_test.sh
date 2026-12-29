@@ -100,4 +100,9 @@ smtp() { helm template kc "$CHART" -f "$VALUES" --set realm.smtp.existingSecret=
 smtp --set realm.smtp.host=mail.example.com --set realm.smtp.user= | grep -q 'optional: true' || fail "an email server without a login needs no password"
 if smtp --set realm.smtp.host=mail.example.com --set realm.smtp.user=u | grep -q optional; then fail "an email login needs its password"; fi
 pass "SMTP password only when needed"
+# DNS: external-dns publishes the per-cluster name only, on every Ingress.
+LEAF="$(helm template kc "$CHART" -f "$VALUES" --set ingress.leafHost=kc-c1.example.com)"
+[ "$(echo "$LEAF" | grep -c '^kind: Ingress')" = "$(echo "$LEAF" | grep -c 'ingress-hostname-source: annotation-only')" ] || fail "an Ingress lacks the external-dns marks"
+echo "$LEAF" | grep -q 'external-dns.alpha.kubernetes.io/hostname: "kc-c1.example.com"' || fail "external-dns hostname"
+pass "external-dns publishes the per-cluster name only"
 echo "ALL RENDER CHECKS PASSED"
