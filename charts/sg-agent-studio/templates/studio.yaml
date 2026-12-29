@@ -179,6 +179,8 @@ metadata:
     {{- end }}
     {{- /* the studio UI: a saved agent or a run can be large; an answer may take 120 s */}}
     {{- $_ := set $ann "nginx.ingress.kubernetes.io/proxy-body-size" "2m" }}
+    {{- /* A renewed Auth Proxy session comes back in this answer: about 4 KB of cookie, over nginx's 4k default (502). */}}
+    {{- $_ := set $ann "nginx.ingress.kubernetes.io/proxy-buffer-size" "16k" }}
     {{- $_ := set $ann "nginx.ingress.kubernetes.io/proxy-read-timeout" "130" }}
     {{- $_ := set $ann "nginx.ingress.kubernetes.io/proxy-send-timeout" "130" }}
     {{- range $k, $v := .Values.ingress.annotations }}
