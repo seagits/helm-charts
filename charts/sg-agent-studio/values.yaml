@@ -3,7 +3,7 @@
 
 image:
   repository: public.ecr.aws/q6s1l7f2/sg-agent-studio
-  tag: "0.1.7"
+  tag: "0.1.8"
   pullPolicy: IfNotPresent
 
 # One replica only: the studio is the single writer of its runs (Recreate, see the Deployment).
@@ -74,12 +74,14 @@ studio:
   gatewayUrl: ""
   allowedModels: ""       # comma-separated aliases
   mlflowTrackingUri: ""
+  # MLFLOW_EXPERIMENT_NAME: the experiment the traces go to (the code default is agent-studio).
+  mlflowExperimentName: "agent-studio"
   evalsUrl: ""
   evalsGate: "off"        # off | warn | block
   evalsSuite: ""          # EVALS_SUITE: the suite on the Evals stack the gate scores with
   evalsTimeoutS: 600      # EVALS_TIMEOUT_S: how long a publish waits for the score
   # The image code steps run in (the app contract: STEP_IMAGE). Not published yet: the app agent builds it.
-  stepImage: "public.ecr.aws/q6s1l7f2/sg-agent-studio-step:0.1.7"
+  stepImage: "public.ecr.aws/q6s1l7f2/sg-agent-studio-step:0.1.8"
   stepNamespace: ""       # "" = steps.namespace or the release namespace
   stepNodeSelector: ""    # JSON object, "" = none
   stepTolerations: ""     # JSON list, "" = none

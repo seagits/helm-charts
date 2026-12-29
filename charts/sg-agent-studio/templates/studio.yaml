@@ -61,6 +61,8 @@ spec:
               value: {{ .Values.studio.gatewayUrl | quote }}
             - name: ALLOWED_MODELS
               value: {{ .Values.studio.allowedModels | quote }}
+            - name: MLFLOW_EXPERIMENT_NAME
+              value: {{ .Values.studio.mlflowExperimentName | quote }}
             - name: MLFLOW_TRACKING_URI
               value: {{ .Values.studio.mlflowTrackingUri | quote }}
             - name: EVALS_URL
