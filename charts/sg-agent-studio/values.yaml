@@ -1,0 +1,105 @@
+# Seagit Agent Studio. The platform fills the ${...} values through the template record's
+# chart_args and the stack's secrets; everything else here is a safe default.
+
+image:
+  repository: public.ecr.aws/q6s1l7f2/sg-agent-studio
+  tag: "0.1.4"
+  pullPolicy: IfNotPresent
+
+# One replica only: the studio is the single writer of its runs (Recreate, see the Deployment).
+
+# Sign-in in front of the studio. REQUIRED: the chart refuses to render without a mode, so the
+# studio is never published without one (not even briefly).
+#   proxy:    the Auth Proxy stack answers first and passes identity headers; the studio trusts them
+#             only from that proxy's Service.
+#   password: the studio's own sign-in with the generated admin password (STUDIO_ADMIN_PASSWORD).
+auth:
+  mode: ""
+  # proxy mode only: the nginx auth-request annotations the platform builds for an Auth Proxy attach
+  # (${auth.ingress_annotations}, a list of "key: value" strings). The Ingress keeps pointing at the
+  # studio; nginx asks the Auth Proxy first, so nothing reaches the studio without a session.
+  authAnnotations: []
+  # proxy mode: the address range the studio trusts identity headers from (STUDIO_TRUSTED_PROXY_CIDRS).
+  # Set it to the pod address range the ingress controller (the Auth Proxy's entrance) uses.
+  trustedProxyCidrs: ""
+
+ingress:
+  enabled: true
+  className: nginx
+  # ${seagit.app.host}
+  host: ""
+  # ${seagit.app.tls_secret}
+  tlsSecret: ""
+  annotations: {}
+
+serviceAccount:
+  # The studio's own ServiceAccount. It needs a token (it starts Jobs). ${seagit.app.sa_name}
+  name: ""
+  # IRSA role: DynamoDB item actions on the studio table only, plus the Step Functions actions if on.
+  # ${seagit.app.role_arn}
+  roleArn: ""
+
+# Code steps run as Kubernetes Jobs in this namespace, under a ServiceAccount with NO token and NO
+# AWS role. The studio's Role is limited to Jobs, Pods and Pod logs here.
+steps:
+  namespace: ""           # "" = the release namespace
+  serviceAccountName: ""  # "" = <release>-sg-agent-studio-step
+  # Step pods may send traffic to kube-dns only, unless this is true: then they may also open TCP 443
+  # to PUBLIC addresses. Private ranges, the metadata address and the Kubernetes API stay blocked
+  # either way (the "except" list below). Off by default.
+  allowInternet: false
+  # Where DNS lives:
+  dnsNamespace: kube-system
+  dnsPodLabels:
+    k8s-app: kube-dns
+
+# Non-secret studio settings, passed through as environment variables (the interface contract in
+# sg-agent-studio/docs/DESIGN.md). The record fills these.
+studio:
+  region: ""
+  table: ""
+  tableMode: "new"        # new | existing
+  stateMachineArn: ""     # "" = Step Functions off
+  gatewayUrl: ""
+  allowedModels: ""       # comma-separated aliases
+  mlflowTrackingUri: ""
+  evalsUrl: ""
+  evalsGate: "off"        # off | warn | block
+  evalsSuite: ""          # EVALS_SUITE: the suite on the Evals stack the gate scores with
+  evalsTimeoutS: 600      # EVALS_TIMEOUT_S: how long a publish waits for the score
+  # The image code steps run in (the app contract: STEP_IMAGE). Not published yet: the app agent builds it.
+  stepImage: "public.ecr.aws/q6s1l7f2/sg-agent-studio-step:0.1.4"
+  stepNamespace: ""       # "" = steps.namespace or the release namespace
+  stepNodeSelector: ""    # JSON object, "" = none
+  stepTolerations: ""     # JSON list, "" = none
+
+# Secrets the platform generates and stores (Kubernetes Secret with these keys, all optional):
+# GATEWAY_API_KEY, STUDIO_ADMIN_PASSWORD, STUDIO_SESSION_SECRET, EVALS_API_KEY.
+existingSecret: ""
+
+# Owner label (seagit.io/deployment) on every object: destroy deletes objects by it. ${seagit.app.deployment_id}.
+seagit:
+  deploymentId: ""
+
+# Placement: the same ${seagit.app.node_selector} / ${seagit.app.tolerations} tokens as the other charts.
+nodeSelector: {}
+tolerations: []
+
+# Requests are what the scheduler needs to place the pod: kept small for full, small nodes.
+# Limits do not block scheduling.
+resources:
+  requests:
+    cpu: 100m
+    memory: 192Mi
+  limits:
+    cpu: "1"
+    memory: 1Gi
+
+probes:
+  path: /healthz
+  readyPath: /readyz
+  port: 8080
+
+service:
+  port: 80
+  targetPort: 8080

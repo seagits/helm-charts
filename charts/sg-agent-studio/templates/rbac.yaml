@@ -1,0 +1,58 @@
+# The studio's ServiceAccount (it starts Jobs, so it has a token) and the step ServiceAccount
+# (no token, no AWS role). The studio's Role covers only Jobs, Pods and Pod logs in the step namespace.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "sg-agent-studio.serviceAccountName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "sg-agent-studio.labels" . | nindent 4 }}
+  {{- with .Values.serviceAccount.roleArn }}
+  annotations:
+    eks.amazonaws.com/role-arn: {{ . | quote }}
+  {{- end }}
+automountServiceAccountToken: true
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "sg-agent-studio.stepServiceAccountName" . }}
+  namespace: {{ include "sg-agent-studio.stepNamespace" . }}
+  labels:
+    {{- include "sg-agent-studio.labels" . | nindent 4 }}
+    app.kubernetes.io/component: step
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "sg-agent-studio.fullname" . }}-steps
+  namespace: {{ include "sg-agent-studio.stepNamespace" . }}
+  labels:
+    {{- include "sg-agent-studio.labels" . | nindent 4 }}
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create", "get", "list", "watch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "sg-agent-studio.fullname" . }}-steps
+  namespace: {{ include "sg-agent-studio.stepNamespace" . }}
+  labels:
+    {{- include "sg-agent-studio.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "sg-agent-studio.fullname" . }}-steps
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "sg-agent-studio.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}

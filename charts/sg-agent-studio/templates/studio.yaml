@@ -1,0 +1,212 @@
+{{- include "sg-agent-studio.requireAuth" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "sg-agent-studio.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "sg-agent-studio.labels" . | nindent 4 }}
+spec:
+  # One replica, and Recreate: the studio is the single writer of its runs, so an old and a new pod never
+  # run together (a rolling update would start the new pod before the old one stops).
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "sg-agent-studio.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "sg-agent-studio.selector" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "sg-agent-studio.serviceAccountName" . }}
+      automountServiceAccountToken: true
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      {{- include "sg-agent-studio.nodePlacement" . | nindent 6 }}
+      containers:
+        - name: studio
+          image: {{ printf "%s:%s" .Values.image.repository .Values.image.tag | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.probes.port }}
+          env:
+            - name: AUTH_MODE
+              value: {{ .Values.auth.mode | quote }}
+            - name: STUDIO_TABLE
+              value: {{ .Values.studio.table | quote }}
+            - name: STUDIO_TABLE_MODE
+              value: {{ .Values.studio.tableMode | quote }}
+            - name: AWS_REGION
+              value: {{ .Values.studio.region | quote }}
+            - name: STUDIO_STATE_MACHINE_ARN
+              value: {{ .Values.studio.stateMachineArn | quote }}
+            - name: GATEWAY_URL
+              value: {{ .Values.studio.gatewayUrl | quote }}
+            - name: ALLOWED_MODELS
+              value: {{ .Values.studio.allowedModels | quote }}
+            - name: MLFLOW_TRACKING_URI
+              value: {{ .Values.studio.mlflowTrackingUri | quote }}
+            - name: EVALS_URL
+              value: {{ .Values.studio.evalsUrl | quote }}
+            - name: EVALS_GATE
+              value: {{ .Values.studio.evalsGate | quote }}
+            - name: STEP_NAMESPACE
+              value: {{ include "sg-agent-studio.stepNamespace" . | quote }}
+            # The studio puts these on every step Job and pod: the NetworkPolicy selects them, and a stack
+            # delete removes them by the deployment label.
+            - name: STEP_INSTANCE
+              value: {{ .Release.Name | quote }}
+            - name: STEP_SERVICE_ACCOUNT
+              value: {{ include "sg-agent-studio.stepServiceAccountName" . | quote }}
+            - name: SEAGIT_DEPLOYMENT_ID
+              value: {{ .Values.seagit.deploymentId | quote }}
+            - name: STEP_INTERNET
+              value: {{ .Values.steps.allowInternet | quote }}
+            - name: STEP_IMAGE
+              value: {{ .Values.studio.stepImage | quote }}
+            - name: EVALS_SUITE
+              value: {{ .Values.studio.evalsSuite | quote }}
+            - name: EVALS_TIMEOUT_S
+              value: {{ .Values.studio.evalsTimeoutS | quote }}
+            - name: STUDIO_CANDIDATE_BASE_URL
+              value: {{ ternary (include "sg-agent-studio.internalBaseUrl" .) "" (ne .Values.studio.evalsGate "off") | quote }}
+            - name: STUDIO_TRUSTED_PROXY_CIDRS
+              value: {{ .Values.auth.trustedProxyCidrs | quote }}
+            - name: STEP_NODE_SELECTOR
+              value: {{ .Values.studio.stepNodeSelector | quote }}
+            - name: STEP_TOLERATIONS
+              value: {{ .Values.studio.stepTolerations | quote }}
+          {{- /* optional: a Secret the platform has not stored yet (no Evals, no sign-in password) must not stop the pod */}}
+          {{- with .Values.existingSecret }}
+          envFrom:
+            - secretRef:
+                name: {{ . | quote }}
+                optional: true
+          {{- end }}
+          # Alive while the studio waits for its table or a permission to spread (the app answers /healthz 200 then).
+          startupProbe:
+            httpGet:
+              path: {{ .Values.probes.path }}
+              port: http
+            periodSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.probes.readyPath }}
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.probes.path }}
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "sg-agent-studio.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "sg-agent-studio.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "sg-agent-studio.selector" . | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+{{- if .Values.ingress.enabled }}
+---
+# Behind sign-in by construction: the template fails above unless auth.mode is set. In proxy mode the
+# Ingress keeps pointing at the studio and carries the Auth Proxy's nginx auth-request annotations.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "sg-agent-studio.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "sg-agent-studio.labels" . | nindent 4 }}
+  annotations:
+    {{- $ann := dict }}
+    {{- /* the platform sends the attach as JSON text; a YAML list is accepted too */}}
+    {{- $authList := .Values.auth.authAnnotations }}
+    {{- if kindIs "string" $authList }}{{- $authList = fromJsonArray $authList }}{{- end }}
+    {{- range $authList }}
+    {{- $p := splitn ":" 2 . }}
+    {{- $_ := set $ann (trim $p._0) (trimAll "'" (trim $p._1)) }}
+    {{- end }}
+    {{- range $k, $v := .Values.ingress.annotations }}
+    {{- $_ := set $ann $k $v }}
+    {{- end }}
+    {{- toYaml $ann | nindent 4 }}
+spec:
+  ingressClassName: {{ .Values.ingress.className | quote }}
+  {{- if .Values.ingress.tlsSecret }}
+  tls:
+    - hosts:
+        - {{ .Values.ingress.host | quote }}
+      secretName: {{ .Values.ingress.tlsSecret | quote }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.ingress.host | quote }}
+      http:
+        paths:
+          # The candidate endpoint (a token-carrying URL for Evals) is in-cluster only. This path goes to a
+          # Service with no pods: nginx answers 503 and the studio never receives the request.
+          - path: /v1/candidates
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "sg-agent-studio.fullname" . }}-no-candidates
+                port:
+                  name: http
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "sg-agent-studio.fullname" . }}
+                port:
+                  name: http
+{{- end }}
+---
+# The target of the /v1/candidates route above. No selector, so no pod: nothing is ever served here.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "sg-agent-studio.fullname" . }}-no-candidates
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "sg-agent-studio.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 80
+      targetPort: 1

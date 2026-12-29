@@ -1,0 +1,54 @@
+# Code-step pods: ingress denied, egress only to kube-dns. Everything else is denied by omission:
+# the instance metadata address, the Kubernetes API, private ranges and the internet. A NetworkPolicy
+# is enforced only if the cluster's CNI enforces it (kindnet does not; Calico, Cilium and the VPC CNI
+# with network policy do). The studio reports the enforcement state, it does not assume it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "sg-agent-studio.fullname" . }}-steps
+  namespace: {{ include "sg-agent-studio.stepNamespace" . }}
+  labels:
+    {{- include "sg-agent-studio.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: step
+      app.kubernetes.io/part-of: sg-agent-studio
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress: []
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.steps.dnsNamespace | quote }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.steps.dnsPodLabels | nindent 14 }}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+{{- if .Values.steps.allowInternet }}
+    # Public HTTPS only. The except list keeps private ranges, link-local (the metadata address),
+    # loopback and the reserved ranges out, which includes the cluster's service and pod networks.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+              - 127.0.0.0/8
+              - 0.0.0.0/8
+              - 224.0.0.0/4
+              - 240.0.0.0/4
+      ports:
+        - protocol: TCP
+          port: 443
+{{- end }}
