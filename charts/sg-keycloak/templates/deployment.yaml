@@ -1,0 +1,276 @@
+{{- include "sg-keycloak.validate" . }}
+{{- $dbmode := include "sg-keycloak.sslmode" . }}
+{{- $hasCa := ne .Values.database.caBundle "none" }}
+{{- $kcUser := 1000 }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name | quote }}
+  labels: {{- include "sg-keycloak.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicas }}
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels: {{- include "sg-keycloak.selector" . | nindent 6 }}
+  strategy:
+    {{- if eq (include "sg-keycloak.strategy" .) "Recreate" }}
+    # A change of Keycloak major.minor (e.g. 26.7 -> 26.8) is not supported as a rolling update: the old
+    # pods stop first, so there is a short outage. Read the upgrade notes before you change the version.
+    type: Recreate
+    {{- else }}
+    # Same major.minor (patch or setting change): new pods must be ready before old ones stop.
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    {{- end }}
+  template:
+    metadata:
+      labels: {{- include "sg-keycloak.selector" . | nindent 8 }}
+        {{- if .Values.seagit.deploymentId }}
+        seagit.com/deployment: {{ .Values.seagit.deploymentId | quote }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ .Values.serviceAccount.name | default .Release.Name | quote }}
+      {{- if .Values.priorityClassName }}
+      priorityClassName: {{ .Values.priorityClassName }}
+      {{- end }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ $kcUser }}
+        runAsGroup: {{ $kcUser }}
+        fsGroup: {{ $kcUser }}
+        seccompProfile:
+          type: RuntimeDefault
+      {{- if .Values.spreadAcrossNodes }}
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels: {{- include "sg-keycloak.selector" . | nindent 18 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        {{- if not .Values.skipDbCheck }}
+        - name: db-check
+          image: {{ .Values.dbCheck.image }}
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "/checks/db-check.sh"]
+          env:
+            - name: PGHOST
+              value: {{ .Values.database.host | quote }}
+            - name: PGPORT
+              value: {{ .Values.database.port | quote }}
+            - name: PGDATABASE
+              value: {{ .Values.database.name | quote }}
+            - name: PGUSER
+              value: {{ .Values.database.user | quote }}
+            - name: PGSSLMODE
+              value: {{ $dbmode | quote }}
+            {{- if .Values.database.waitSeconds }}
+            - name: DB_WAIT_SECONDS
+              value: {{ .Values.database.waitSeconds | quote }}
+            {{- end }}
+            {{- if eq .Values.database.caBundle "aws" }}
+            # Shown with "cannot reach": the most likely cause for an RDS/Aurora database.
+            - name: DB_HINT
+              value: "Most likely cause: the database's security group does not allow this cluster. In the AWS console, add an inbound rule for TCP 5432 from this cluster's outbound address."
+            {{- end }}
+            {{- if $hasCa }}
+            - name: PGSSLROOTCERT
+              value: /opt/keycloak/conf/db-ca/db-ca.pem
+            {{- end }}
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "sg-keycloak.secretName" (dict "existing" .Values.database.existingSecret "root" $) }}
+                  key: DB_PASSWORD
+          volumeMounts:
+            - name: checks
+              mountPath: /checks
+              readOnly: true
+            {{- if $hasCa }}
+            - name: db-ca
+              mountPath: /opt/keycloak/conf/db-ca
+              readOnly: true
+            {{- end }}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+        {{- end }}
+        - name: prepare-realm
+          image: {{ .Values.dbCheck.image }}
+          imagePullPolicy: IfNotPresent
+          # Copies the first realm into Keycloak's import folder. Keycloak skips it when the realm exists.
+          command: ["/bin/sh", "-c", "mkdir -p /opt/keycloak/data/import && cp /realm/realm.json /opt/keycloak/data/import/realm.json"]
+          volumeMounts:
+            - name: kc-data
+              mountPath: /opt/keycloak/data
+            - name: realm
+              mountPath: /realm
+              readOnly: true
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      containers:
+        - name: keycloak
+          image: {{ printf "%s:%s" .Values.image.repository .Values.image.tag }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["start", "--optimized", "--import-realm"]
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: management
+              containerPort: {{ .Values.management.port }}
+          env:
+            - name: KC_HOSTNAME
+              value: {{ .Values.hostname | quote }}
+            - name: KC_PROXY_HEADERS
+              value: {{ .Values.proxyHeaders | quote }}
+            - name: KC_HTTP_ENABLED
+              value: "true"
+            - name: KC_HTTP_PORT
+              value: "8080"
+            - name: KC_HTTP_MANAGEMENT_PORT
+              value: {{ .Values.management.port | quote }}
+            - name: KC_DB_URL_HOST
+              value: {{ .Values.database.host | quote }}
+            - name: KC_DB_URL_PORT
+              value: {{ .Values.database.port | quote }}
+            - name: KC_DB_URL_DATABASE
+              value: {{ .Values.database.name | quote }}
+            - name: KC_DB_USERNAME
+              value: {{ .Values.database.user | quote }}
+            - name: KC_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "sg-keycloak.secretName" (dict "existing" .Values.database.existingSecret "root" $) }}
+                  key: DB_PASSWORD
+            - name: KC_DB_URL_PROPERTIES
+              value: {{ printf "?sslmode=%s%s" $dbmode (ternary "&sslrootcert=/opt/keycloak/conf/db-ca/db-ca.pem" "" $hasCa) | quote }}
+            - name: KC_BOOTSTRAP_ADMIN_USERNAME
+              value: {{ .Values.bootstrapAdmin.username | quote }}
+            - name: KC_BOOTSTRAP_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "sg-keycloak.secretName" (dict "existing" .Values.bootstrapAdmin.existingSecret "root" $) }}
+                  key: KC_BOOTSTRAP_ADMIN_PASSWORD
+            - name: JAVA_OPTS_APPEND
+              value: {{ .Values.jvmOptions | quote }}
+            {{- if or .Values.realm.smtp.existingSecret .Values.realm.smtp.password }}
+            - name: SMTP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "sg-keycloak.secretName" (dict "existing" .Values.realm.smtp.existingSecret "root" $) }}
+                  key: SMTP_PASSWORD
+            {{- end }}
+            {{- if .Values.realm.identityProviders.google.enabled }}
+            - name: GOOGLE_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "sg-keycloak.secretName" (dict "existing" .Values.realm.identityProviders.google.existingSecret "root" $) }}
+                  key: GOOGLE_CLIENT_SECRET
+            {{- end }}
+            {{- if .Values.realm.identityProviders.github.enabled }}
+            - name: GITHUB_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "sg-keycloak.secretName" (dict "existing" .Values.realm.identityProviders.github.existingSecret "root" $) }}
+                  key: GITHUB_CLIENT_SECRET
+            {{- end }}
+            {{- if .Values.realm.authProxyClient.enabled }}
+            - name: AUTH_PROXY_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "sg-keycloak.secretName" (dict "existing" .Values.realm.authProxyClient.existingSecret "root" $) }}
+                  key: AUTH_PROXY_CLIENT_SECRET
+            {{- end }}
+          # Probes use the management port only. Nothing routes to it from outside the cluster.
+          startupProbe:
+            httpGet:
+              path: /health/started
+              port: management
+            periodSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: management
+            periodSeconds: 10
+            failureThreshold: 3
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: management
+            periodSeconds: 10
+            failureThreshold: 3
+            timeoutSeconds: 3
+          lifecycle:
+            preStop:
+              exec:
+                command: ["/bin/sh", "-c", "sleep {{ .Values.preStopSleepSeconds }}"]
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: kc-data
+              mountPath: /opt/keycloak/data
+            - name: tmp
+              mountPath: /tmp
+            {{- if $hasCa }}
+            - name: db-ca
+              mountPath: /opt/keycloak/conf/db-ca
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: kc-data
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+        - name: realm
+          configMap:
+            name: {{ .Release.Name }}-config
+            items:
+              - key: realm.json
+                path: realm.json
+        - name: checks
+          configMap:
+            name: {{ .Release.Name }}-config
+            items:
+              - key: db-check.sh
+                path: db-check.sh
+              - key: known-changesets.txt
+                path: known-changesets.txt
+              - key: allowed-removed-changesets.txt
+                path: allowed-removed-changesets.txt
+        {{- if $hasCa }}
+        - name: db-ca
+          configMap:
+            name: {{ .Release.Name }}-config
+            items:
+              - key: db-ca.pem
+                path: db-ca.pem
+        {{- end }}

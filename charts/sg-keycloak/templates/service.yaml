@@ -1,0 +1,15 @@
+# Only the HTTP port is in the Service. The management port (health, metrics) is deliberately absent:
+# nothing routes to it from the ingress, and the NetworkPolicy keeps it inside the cluster.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name | quote }}
+  labels: {{- include "sg-keycloak.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector: {{- include "sg-keycloak.selector" . | nindent 4 }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP

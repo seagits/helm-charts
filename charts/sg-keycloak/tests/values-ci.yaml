@@ -1,0 +1,24 @@
+hostname: https://sso.example.com
+ingress:
+  host: sso.example.com
+  tlsSecret: sso-tls
+database:
+  host: db.example.internal
+  name: keycloak
+  user: keycloak
+  existingSecret: kc-db
+  sslMode: verify-full
+  caBundle: aws
+bootstrapAdmin:
+  existingSecret: kc-admin
+realm:
+  name: acme
+  displayName: Acme
+  smtp:
+    host: smtp.example.com
+    from: no-reply@example.com
+    existingSecret: kc-smtp
+  authProxyClient:
+    enabled: true
+    authProxyHost: app.example.com
+    existingSecret: kc-proxy
