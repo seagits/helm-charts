@@ -209,7 +209,7 @@ rm -f "$rag_values"
 
 # 25. Release 0.1.5: the new studio settings and the public deploy path (AGENT-AS-CODE 5.2).
 out=$(render "${PW_ARGS[@]}")
-echo "$out" | grep -q 'helm.sh/chart: sg-agent-studio-0.1.5' && ok "chart 0.1.5" || bad "chart version 0.1.5"
+echo "$out" | grep -q 'helm.sh/chart: sg-agent-studio-0.1.6' && ok "chart 0.1.6" || bad "chart version 0.1.6"
 echo "$out" | grep -A1 'name: CHAT_RETENTION_DAYS' | grep -q 'value: "90"' && ok "chat retention default 90 days" || bad "chat retention default"
 echo "$out" | grep -A1 'name: SKILL_SOURCE_HOSTS' | grep -q 'value: "api.github.com"' && ok "skill source hosts default" || bad "skill source default"
 echo "$out" | grep -A1 'name: MODELS_WITHOUT_TOOLS' | grep -q 'value: ""' && ok "models without tools empty by default" || bad "models without tools default"
@@ -248,4 +248,7 @@ for mode in password proxy; do
   n=$(echo "$out" | grep -c '^kind: Ingress$'); [ "$n" -eq 3 ] && ok "$mode: three Ingresses" || bad "$mode: Ingress count $n"
 done
 
+# The studio UI Ingress answers a renewed Auth Proxy session: 16k buffers (the 4k default gave 502).
+out=$(render "${PROXY_ARGS[@]}")
+echo "$out" | docs | awk '/name: t-sg-agent-studio-agent-api$/{exit} {print}' | grep -q 'proxy-buffer-size: "\?16k"\?' && ok "studio Ingress buffer 16k" || bad "studio Ingress buffer"
 exit $fail
