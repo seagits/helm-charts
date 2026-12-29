@@ -1,0 +1,7 @@
+# The platform's Auth Proxy attach arrives as JSON text in chart args (a quoted YAML string).
+auth:
+  mode: "proxy"
+  trustedProxyCidrs: "10.244.0.0/16"
+  authAnnotations: "[\"nginx.ingress.kubernetes.io/auth-url: 'https://a.example.com/oauth2/auth'\"]"
+ingress:
+  host: "s.example.com"

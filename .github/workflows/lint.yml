@@ -14,7 +14,7 @@ jobs:
       - name: Set up Helm
         uses: azure/setup-helm@v4
         with:
-          version: v3.8.0
+          version: v3.16.4
 
       - uses: actions/setup-python@v5
         with:
@@ -49,6 +49,8 @@ jobs:
 
       - name: sg-keycloak render tests
         run: bash charts/sg-keycloak/tests/render_test.sh
+      - name: sg-agent-studio render tests
+        run: bash charts/sg-agent-studio/tests/render_test.sh
 
       - name: Create kind cluster
         uses: helm/kind-action@v1.9.0
@@ -58,6 +60,9 @@ jobs:
       - name: sg-keycloak strict API check
         if: steps.list-changed.outputs.changed == 'true'
         run: bash charts/sg-keycloak/tests/strict_test.sh "$(kubectl config current-context)"
+      - name: sg-agent-studio strict API check
+        if: steps.list-changed.outputs.changed == 'true'
+        run: bash charts/sg-agent-studio/tests/strict_test.sh "$(kubectl config current-context)"
 
       - name: cert-manager (install)
         if: steps.list-changed.outputs.cert-ex-changed == 'true' 
@@ -74,5 +79,5 @@ jobs:
       # sg-stateful is a library chart (not installable); sg-db and sg-redis install it.
       # sg-keycloak needs an external PostgreSQL; its checks are charts/sg-keycloak/tests/render_test.sh.
       - name: Run chart-testing (install)
-        run: ct install --excluded-charts sg-notebooks,sg-stateful,sg-keycloak --chart-repos jupyterhub=https://hub.jupyter.org/helm-chart/
+        run: ct install --excluded-charts sg-notebooks,sg-stateful,sg-keycloak,sg-agent-studio --chart-repos jupyterhub=https://hub.jupyter.org/helm-chart/
 # https://github.com/marketplace/actions/helm-chart-testing
