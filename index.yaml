@@ -360,6 +360,22 @@ entries:
     version: 0.1.0
   sg-agent-studio:
   - apiVersion: v2
+    appVersion: 0.1.7
+    created: "2026-12-29T20:26:59.811186701Z"
+    description: 'Seagit Agent Studio: a visual studio for LangGraph agents. One studio
+      per stack: a web UI and API, a namespaced Role that starts code-step Jobs, a
+      NetworkPolicy for those step pods, and an optional sign-in in front of it'
+    digest: 8af44c0657a3ee3d59c8e282b8f65b13bb710078ab8aaa707242e58ec119a2e6
+    maintainers:
+    - email: contact@seagit.com
+      name: Seagit
+      url: https://charts.seagit.com
+    name: sg-agent-studio
+    type: application
+    urls:
+    - https://github.com/seagits/helm-charts/releases/download/sg-agent-studio-0.1.4/sg-agent-studio-0.1.4.tgz
+    version: 0.1.4
+  - apiVersion: v2
     appVersion: 0.1.6
     created: "2026-12-29T08:00:37.905932952Z"
     description: 'Seagit Agent Studio: a visual studio for LangGraph agents. One studio
@@ -493,6 +509,22 @@ entries:
     - https://github.com/seagits/helm-charts/releases/download/sg-db-0.1.0/sg-db-0.1.0.tgz
     version: 0.1.0
   sg-keycloak:
+  - apiVersion: v2
+    appVersion: 26.8.4
+    created: "2026-12-29T20:27:00.033071814Z"
+    description: 'Seagit Keycloak stack: Keycloak (optimized build, clustered sessions,
+      management port private) on a PostgreSQL you choose (Seagit Database stack,
+      AWS RDS/Aurora, or any Postgres), with a first realm imported once'
+    digest: 20833b0a21e8b62b0ccf656b15af7e535aeab2f14a160d919244c383067fd67f
+    maintainers:
+    - email: contact@seagit.com
+      name: Seagit
+      url: https://charts.seagit.com
+    name: sg-keycloak
+    type: application
+    urls:
+    - https://github.com/seagits/helm-charts/releases/download/sg-keycloak-0.1.4/sg-keycloak-0.1.4.tgz
+    version: 0.1.4
   - apiVersion: v2
     appVersion: 26.8.4
     created: "2026-12-29T07:23:01.039079697Z"
@@ -770,4 +802,4 @@ entries:
     urls:
     - https://github.com/seagits/helm-charts/releases/download/sg-stateful-0.1.0/sg-stateful-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-29T08:00:37.905982666Z"
+generated: "2026-12-29T20:27:00.033199031Z"
