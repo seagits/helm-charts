@@ -15,17 +15,16 @@ image:
 #   password: the studio's own sign-in with the generated admin password (STUDIO_ADMIN_PASSWORD).
 auth:
   mode: ""
-  # proxy mode only: the nginx auth-request annotations the platform builds for an Auth Proxy attach
-  # (${auth.ingress_annotations}, a list of "key: value" strings). The Ingress keeps pointing at the
-  # studio; nginx asks the Auth Proxy first, so nothing reaches the studio without a session.
-  authAnnotations: []
-  # proxy mode: the address range the studio trusts identity headers from (STUDIO_TRUSTED_PROXY_CIDRS).
-  # Set it to the pod address range the ingress controller (the Auth Proxy's entrance) uses.
-  trustedProxyCidrs: ""
+  # proxy mode only: the Auth Proxy addresses (env AUTH_CHECK_URL, AUTH_SIGNIN_URL, AUTH_SIGNOUT_URL).
+  # The studio asks checkUrl with the browser's cookie and trusts only that answer (identity headers are never
+  # read). The platform fills them from the Auth Proxy stack: checkUrl is its session check address (in-cluster
+  # when it runs on the same cluster), signinUrl and signoutUrl are its public addresses.
+  checkUrl: ""
+  signinUrl: ""
+  signoutUrl: ""
   # proxy mode only: the Auth Proxy groups that may edit agents and open the chat page for groups
-  # (STUDIO_BUILDER_GROUPS, comma separated, Keycloak group names). EMPTY = every signed-in person is a
-  # builder (as before); chat for groups cannot be switched on then. Never sent to the Ingress: auth-url
-  # carries no allowed_groups, so chat-only people reach /chat and the agent API.
+  # (STUDIO_BUILDER_GROUPS, comma separated; a nested group is its full path without the first slash).
+  # EMPTY = every signed-in person is a builder; chat for groups cannot be switched on then.
   builderGroups: ""
 
 ingress:

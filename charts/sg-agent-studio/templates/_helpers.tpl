@@ -70,8 +70,8 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- if not (or (eq .Values.auth.mode "proxy") (eq .Values.auth.mode "password")) -}}
 {{- fail "sg-agent-studio: auth.mode must be 'proxy' or 'password'. The studio is never published without sign-in." -}}
 {{- end -}}
-{{- if and (eq .Values.auth.mode "proxy") (or (not .Values.auth.authAnnotations) (not .Values.ingress.host) (not .Values.auth.trustedProxyCidrs)) -}}
-{{- fail "sg-agent-studio: auth.mode proxy needs auth.authAnnotations (the Auth Proxy attach), auth.trustedProxyCidrs and ingress.host." -}}
+{{- if and (eq .Values.auth.mode "proxy") (or (not .Values.auth.checkUrl) (not .Values.auth.signinUrl) (not .Values.auth.signoutUrl) (not .Values.ingress.host)) -}}
+{{- fail "sg-agent-studio: auth.mode proxy needs auth.checkUrl, auth.signinUrl, auth.signoutUrl and ingress.host." -}}
 {{- end -}}
 {{- if and (ne .Values.auth.mode "proxy") .Values.auth.builderGroups -}}
 {{- fail "sg-agent-studio: auth.builderGroups needs auth.mode proxy (the password sign-in has one admin)." -}}
