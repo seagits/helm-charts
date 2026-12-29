@@ -360,6 +360,22 @@ entries:
     version: 0.1.0
   sg-agent-studio:
   - apiVersion: v2
+    appVersion: 0.1.8
+    created: "2026-12-29T23:22:37.935343588Z"
+    description: 'Seagit Agent Studio: a visual studio for LangGraph agents. One studio
+      per stack: a web UI and API, a namespaced Role that starts code-step Jobs, a
+      NetworkPolicy for those step pods, and an optional sign-in in front of it'
+    digest: 0d81b700ff756c13516f1cd78a29a8d2accfe2692fdcf117dcf9b21a7fbf2ace
+    maintainers:
+    - email: contact@seagit.com
+      name: Seagit
+      url: https://charts.seagit.com
+    name: sg-agent-studio
+    type: application
+    urls:
+    - https://github.com/seagits/helm-charts/releases/download/sg-agent-studio-0.1.8/sg-agent-studio-0.1.8.tgz
+    version: 0.1.8
+  - apiVersion: v2
     appVersion: 0.1.7
     created: "2026-12-29T20:59:01.64308525Z"
     description: 'Seagit Agent Studio: a visual studio for LangGraph agents. One studio
@@ -834,4 +850,4 @@ entries:
     urls:
     - https://github.com/seagits/helm-charts/releases/download/sg-stateful-0.1.0/sg-stateful-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-29T20:59:01.643195357Z"
+generated: "2026-12-29T23:22:37.93541475Z"
