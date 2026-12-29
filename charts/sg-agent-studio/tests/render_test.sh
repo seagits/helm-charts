@@ -210,6 +210,7 @@ rm -f "$rag_values"
 # 25. Release 0.1.5: the new studio settings and the public deploy path (AGENT-AS-CODE 5.2).
 out=$(render "${PW_ARGS[@]}")
 echo "$out" | grep -q 'helm.sh/chart: sg-agent-studio-0.1.6' && ok "chart 0.1.6" || bad "chart version 0.1.6"
+echo "$out" | grep -A1 'name: RUN_TTL_DAYS' | grep -q 'value: "30"' && ok "run retention default 30 days (RUN_TTL_DAYS)" || bad "run retention default"
 echo "$out" | grep -A1 'name: CHAT_RETENTION_DAYS' | grep -q 'value: "90"' && ok "chat retention default 90 days" || bad "chat retention default"
 echo "$out" | grep -A1 'name: SKILL_SOURCE_HOSTS' | grep -q 'value: "api.github.com"' && ok "skill source hosts default" || bad "skill source default"
 echo "$out" | grep -A1 'name: MODELS_WITHOUT_TOOLS' | grep -q 'value: ""' && ok "models without tools empty by default" || bad "models without tools default"

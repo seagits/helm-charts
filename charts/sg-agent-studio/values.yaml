@@ -89,6 +89,8 @@ studio:
   toolHosts: ""
   # CHAT_RETENTION_DAYS: chat items expire this many days after their last message. 0 = keep until deleted.
   chatRetentionDays: 90
+  # RUN_TTL_DAYS: finished runs expire N days after they end (0 = keep). Not a form field: the platform keeps the default.
+  runTtlDays: 30
   # SKILL_SOURCE_HOSTS: API hosts a skill source may be read from (https only).
   skillSourceHosts: "api.github.com"
   # MODELS_WITHOUT_TOOLS: model aliases that get skills inline, never load_skill (comma separated).

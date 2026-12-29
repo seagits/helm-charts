@@ -104,6 +104,8 @@ spec:
             # Comma separated; a line break or a space between entries becomes a comma.
             - name: STUDIO_TOOL_HOSTS
               value: {{ regexReplaceAll "[\\s,]+" (default "" .Values.studio.toolHosts) "," | trimAll "," | quote }}
+            - name: RUN_TTL_DAYS
+              value: {{ .Values.studio.runTtlDays | quote }}
             - name: CHAT_RETENTION_DAYS
               value: {{ .Values.studio.chatRetentionDays | quote }}
             - name: SKILL_SOURCE_HOSTS
