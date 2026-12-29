@@ -252,4 +252,7 @@ done
 # The studio UI Ingress answers a renewed Auth Proxy session: 16k buffers (the 4k default gave 502).
 out=$(render "${PROXY_ARGS[@]}")
 echo "$out" | docs | awk '/name: t-sg-agent-studio-agent-api$/{exit} {print}' | grep -q 'proxy-buffer-size: "\?16k"\?' && ok "studio Ingress buffer 16k" || bad "studio Ingress buffer"
+# The table mode defaults to existing, as the code does: a chart installed without it never tries to create a table.
+out=$(render "${PW_ARGS[@]}")
+echo "$out" | grep -A1 'name: STUDIO_TABLE_MODE' | grep -q 'value: "existing"' && ok "table mode defaults to existing" || bad "table mode default"
 exit $fail

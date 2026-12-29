@@ -67,7 +67,9 @@ studio:
   publicUrl: ""
   region: ""
   table: ""
-  tableMode: "new"        # new | existing
+  # new | existing. "existing" is the default, as in the code: the platform creates the table, and the studio only
+  # checks it. "new" makes the studio create the table itself, only with a local DynamoDB endpoint.
+  tableMode: "existing"
   stateMachineArn: ""     # "" = Step Functions off
   gatewayUrl: ""
   allowedModels: ""       # comma-separated aliases
