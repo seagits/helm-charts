@@ -84,6 +84,9 @@ spec:
               value: {{ .Values.studio.stepNodeSelector | quote }}
             - name: STEP_TOLERATIONS
               value: {{ .Values.studio.stepTolerations | quote }}
+            # Document sources (docs/RAG-STEP.md). Empty = none; the keys are optional (see existingSecret).
+            - name: RAG_SOURCES
+              value: {{ .Values.studio.ragSources | quote }}
           {{- /* optional: a Secret the platform has not stored yet (no Evals, no sign-in password) must not stop the pod */}}
           {{- with .Values.existingSecret }}
           envFrom:
