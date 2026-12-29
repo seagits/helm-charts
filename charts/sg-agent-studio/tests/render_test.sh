@@ -15,11 +15,12 @@ if render --set auth.mode=bogus >/dev/null 2>&1; then bad "renders with bogus au
 if render --set auth.mode=proxy --set ingress.host=s.example.com >/dev/null 2>&1; then bad "proxy without annotations renders"; else ok "proxy without annotations -> render fails"; fi
 
 # 2. Proxy mode: the Ingress keeps pointing at the studio and carries the Auth Proxy annotations.
-ANN='["nginx.ingress.kubernetes.io/auth-url: '"'"'https://a.example.com/oauth2/auth'"'"'"]'
-if render --set auth.mode=proxy --set ingress.host=s.example.com >/dev/null 2>&1; then bad "proxy without authAnnotations renders"; else ok "proxy without authAnnotations -> render fails"; fi
-out=$(render --set auth.mode=proxy --set-json "auth.authAnnotations=$ANN" --set auth.trustedProxyCidrs=10.244.0.0/16 --set ingress.host=s.example.com)
+# The Auth Proxy addresses the studio checks sessions with (the platform fills them from the Auth Proxy stack).
+PROXY_URLS=(--set auth.checkUrl=http://auth.svc.cluster.local:4180/oauth2/auth --set auth.signinUrl=https://a.example.com/oauth2/start --set auth.signoutUrl=https://a.example.com/oauth2/sign_out)
+if render --set auth.mode=proxy --set ingress.host=s.example.com >/dev/null 2>&1; then bad "proxy without auth URLs renders"; else ok "proxy without auth URLs -> render fails"; fi
+out=$(render --set auth.mode=proxy "${PROXY_URLS[@]}" --set ingress.host=s.example.com)
 echo "$out" | awk '/kind: Ingress/,0' | grep -q 'name: t-sg-agent-studio' && ok "proxy Ingress backend = studio" || bad "proxy backend"
-echo "$out" | grep -q 'nginx.ingress.kubernetes.io/auth-url: https://a.example.com/oauth2/auth' && ok "proxy Ingress carries auth-url (quotes stripped)" || bad "auth-url annotation"
+echo "$out" | grep -q 'auth-url\|auth-signin' && bad "proxy studio Ingress carries auth annotations" || ok "proxy studio Ingress carries no auth annotations (checked by the studio)"
 
 # 3. Password mode: Ingress to the studio Service.
 out=$(render --set auth.mode=password --set ingress.host=s.example.com)
@@ -82,7 +83,7 @@ echo "$out" | grep -q 'type: Recreate' && ok "strategy Recreate" || bad "strateg
 out=$(render --set auth.mode=password --set ingress.host=s.example.com)
 echo "$out" | awk '/kind: Ingress/,0' | grep -B1 -A6 'path: /v1/candidates' | grep -q 'no-candidates' && ok "Ingress: /v1/candidates -> no-candidates" || bad "candidate route"
 echo "$out" | awk '/kind: Ingress/,0' | grep -A5 'path: /v1/candidates' | grep -q 'name: t-sg-agent-studio$' && bad "candidate route reaches the studio" || ok "candidate route never reaches the studio"
-out=$(render --set auth.mode=proxy --set-json "auth.authAnnotations=$ANN" --set auth.trustedProxyCidrs=10.244.0.0/16 --set ingress.host=s.example.com)
+out=$(render --set auth.mode=proxy "${PROXY_URLS[@]}" --set ingress.host=s.example.com)
 echo "$out" | awk '/kind: Ingress/,0' | grep -A5 'path: /v1/candidates' | grep -q 'no-candidates' && ok "proxy: candidate route still denied" || bad "proxy candidate route"
 
 # 14. Evals gate: the candidate base URL is set only with a gate; the gate values are validated.
@@ -93,13 +94,11 @@ echo "$out" | grep -A1 'name: STUDIO_CANDIDATE_BASE_URL' | grep -q 'http://t-sg-
 echo "$out" | grep -A1 'name: EVALS_SUITE' | grep -q 'support' && ok "EVALS_SUITE rendered" || bad "EVALS_SUITE"
 if render --set auth.mode=password --set ingress.host=s.example.com --set studio.evalsGate=warn >/dev/null 2>&1; then bad "gate without evals URL renders"; else ok "gate without evals URL -> render fails"; fi
 if render --set auth.mode=password --set ingress.host=s.example.com --set studio.evalsGate=maybe >/dev/null 2>&1; then bad "bad gate value renders"; else ok "bad gate value -> render fails"; fi
-if render --set auth.mode=proxy --set-json "auth.authAnnotations=$ANN" --set ingress.host=s.example.com >/dev/null 2>&1; then bad "proxy without trusted CIDRs renders"; else ok "proxy without trusted CIDRs -> render fails"; fi
-out=$(render --set auth.mode=proxy --set-json "auth.authAnnotations=$ANN" --set auth.trustedProxyCidrs=10.244.0.0/16 --set ingress.host=s.example.com)
-echo "$out" | grep -A1 'name: STUDIO_TRUSTED_PROXY_CIDRS' | grep -q '10.244.0.0/16' && ok "STUDIO_TRUSTED_PROXY_CIDRS rendered" || bad "trusted CIDRs env"
+if render --set auth.mode=proxy --set auth.checkUrl=http://x.svc --set auth.signinUrl=https://x.example.com/start --set ingress.host=s.example.com >/dev/null 2>&1; then bad "proxy without signoutUrl renders"; else ok "proxy without signoutUrl -> render fails"; fi
+out=$(render --set auth.mode=proxy "${PROXY_URLS[@]}" --set ingress.host=s.example.com)
+echo "$out" | grep -A1 'name: AUTH_CHECK_URL' | grep -q 'http://auth.svc.cluster.local:4180/oauth2/auth' && ok "AUTH_CHECK_URL rendered" || bad "AUTH_CHECK_URL"
+if echo "$out" | grep -q STUDIO_TRUSTED_PROXY_CIDRS; then bad "trusted-proxy CIDR env still rendered"; else ok "no trusted-proxy CIDR env (no identity header trust)"; fi
 
-# 15. The platform sends the Auth Proxy attach as JSON text; the chart reads it as a list.
-out=$(render -f "$CHART/tests/proxy_json_annotations.values.yaml")
-echo "$out" | grep -q 'nginx.ingress.kubernetes.io/auth-url: https://a.example.com/oauth2/auth' && ok "JSON-text annotations render as annotations" || bad "JSON-text annotations"
 
 # 16. Step Jobs run as this studio's own service account, passed to the app by name.
 out=$(render --set auth.mode=password --set ingress.host=s.example.com)
@@ -122,9 +121,9 @@ echo "$out" | grep -A3 "secretRef:" | grep -q "optional: true" && ok "envFrom Se
 echo "$out" | grep -q "startupProbe:" && ok "startup probe present" || bad "startup probe missing"
 echo "$out" | grep -A6 "startupProbe:" | grep -q "failureThreshold: 60" && ok "startup budget 60 x 10 s" || bad "startup budget"
 
-# 20. The 0.1.6 images (studio and steps).
-echo "$out" | grep -q "sg-agent-studio:0.1.6" && ok "studio image 0.1.6" || bad "studio image tag"
-echo "$out" | grep -q "sg-agent-studio-step:0.1.6" && ok "step image 0.1.6" || bad "step image tag"
+# 20. The 0.1.7 images (studio and steps).
+echo "$out" | grep -q "sg-agent-studio:0.1.7" && ok "studio image 0.1.7" || bad "studio image tag"
+echo "$out" | grep -q "sg-agent-studio-step:0.1.7" && ok "step image 0.1.7" || bad "step image tag"
 
 # 21. Probes: liveness and startup use /healthz; only readiness uses /readyz.
 out=$(render --set auth.mode=password --set ingress.host=s.example.com)
@@ -139,5 +138,55 @@ echo "$out" | grep -A2 "requests:" | grep -q "cpu: 100m" && ok "studio requests 
 out=$(render --set auth.mode=password --set ingress.host=s.example.com --set ingress.leafHost=s-c1.example.com)
 echo "$out" | grep -q "external-dns.alpha.kubernetes.io/hostname: s-c1.example.com" && ok "external-dns gets the per-cluster name" || bad "external-dns hostname"
 echo "$out" | grep -q "ingress-hostname-source: annotation-only" && ok "external-dns ignores the ingress host" || bad "external-dns source"
+
+# 22. The agent API (ACCESS.md): a second Ingress for /v1/agents on the agent-api port, never behind the Auth
+# Proxy, in both sign-in modes. Checked per Ingress document, not on the whole output.
+docs() { awk 'BEGIN{RS="\n---\n"} /kind: Ingress/' ; }
+ingress_count() { echo "$1" | docs | grep -c '^kind: Ingress$'; }
+PROXY_ARGS=(--set auth.mode=proxy "${PROXY_URLS[@]}" --set ingress.host=s.example.com --set ingress.leafHost=s-c1.example.com --set ingress.tlsSecret=tls-x)
+PW_ARGS=(--set auth.mode=password --set ingress.host=s.example.com --set ingress.leafHost=s-c1.example.com --set ingress.tlsSecret=tls-x)
+for mode in proxy password; do
+  if [ $mode = proxy ]; then args=("${PROXY_ARGS[@]}"); else args=("${PW_ARGS[@]}"); fi
+  out=$(render "${args[@]}")
+  [ "$(ingress_count "$out")" -eq 2 ] && ok "$mode: two Ingresses (studio + agent API)" || bad "$mode: Ingress count"
+  agent=$(echo "$out" | docs | awk '/name: t-sg-agent-studio-agent-api$/{f=1} f')
+  echo "$agent" | grep -q 'path: /v1/agents$' && ok "$mode: agent Ingress serves /v1/agents" || bad "$mode: agent path"
+  echo "$agent" | grep -q 'name: agent-api' && ok "$mode: agent Ingress -> agent-api port" || bad "$mode: agent port"
+  echo "$agent" | grep -q 'auth-url\|auth-signin\|auth-response' && bad "$mode: agent Ingress has Auth Proxy annotations" || ok "$mode: agent Ingress has no Auth Proxy annotations"
+  echo "$agent" | grep -q '/v1/candidates' && bad "$mode: agent Ingress exposes /v1/candidates" || ok "$mode: agent Ingress does not list /v1/candidates"
+  echo "$agent" | grep -q 'proxy-body-size: 64k' && ok "$mode: agent body limit 64k" || bad "$mode: agent body limit"
+  echo "$agent" | grep -q 'proxy-read-timeout: "130"' && ok "$mode: agent read timeout 130 s" || bad "$mode: agent timeout"
+  echo "$agent" | grep -q 'tls:' && ok "$mode: agent Ingress has TLS" || bad "$mode: agent TLS"
+  # Every Ingress carries the external-dns marks (a missing mark sent browsers to the wrong place).
+  marked=$(echo "$out" | docs | grep -c 'external-dns.alpha.kubernetes.io/hostname: s-c1.example.com')
+  src=$(echo "$out" | docs | grep -c 'ingress-hostname-source: annotation-only')
+  ttl=$(echo "$out" | docs | grep -c 'external-dns.alpha.kubernetes.io/ttl: "60"')
+  [ "$marked" -eq 2 ] && [ "$src" -eq 2 ] && [ "$ttl" -eq 2 ] && ok "$mode: every Ingress has the external-dns marks" || bad "$mode: external-dns marks on $marked/$src/$ttl of 2 Ingresses"
+  echo "$out" | docs | awk '/name: t-sg-agent-studio$/{f=1} /name: t-sg-agent-studio-agent-api$/{f=0} f' | grep -q 'proxy-read-timeout: "130"' && ok "$mode: studio Ingress read timeout 130 s" || bad "$mode: studio timeout"
+done
+# The studio Ingress keeps the Auth Proxy annotations in proxy mode, and has none in password mode.
+out=$(render "${PROXY_ARGS[@]}")
+echo "$out" | docs | awk '/name: t-sg-agent-studio$/{f=1} /name: t-sg-agent-studio-agent-api$/{f=0} f' | grep -q 'auth-url' && bad "proxy: studio Ingress has auth-url" || ok "proxy: studio Ingress has no auth-url"
+out=$(render "${PW_ARGS[@]}")
+echo "$out" | grep -q 'auth-url' && bad "password: an auth annotation was rendered" || ok "password: no auth annotations"
+
+# 23. Service and container ports: the agent API listener on 8081, exposed as port agent-api on the Service.
+out=$(render "${PW_ARGS[@]}")
+echo "$out" | grep -B1 "containerPort: 8081" | grep -q "name: agent-api" && ok "container port agent-api 8081" || bad "container port 8081"
+echo "$out" | awk '/kind: Service/{f=1} /kind: Deployment/{f=0} f' | grep -q 'targetPort: agent-api' && ok "Service agent-api -> 8081" || bad "Service agent-api port"
+echo "$out" | grep -A1 'name: AGENT_API_PORT' | grep -q 'value: "8081"' && ok "AGENT_API_PORT=8081" || bad "AGENT_API_PORT"
+echo "$out" | grep -A1 'name: STUDIO_PUBLIC_URL' | grep -q 'value: "https://s.example.com"' && ok "STUDIO_PUBLIC_URL defaults to https://host" || bad "STUDIO_PUBLIC_URL default"
+out2=$(render "${PW_ARGS[@]}" --set studio.publicUrl=https://agents.example.com)
+echo "$out2" | grep -A1 'name: STUDIO_PUBLIC_URL' | grep -q 'value: "https://agents.example.com"' && ok "STUDIO_PUBLIC_URL override" || bad "STUDIO_PUBLIC_URL override"
+
+# 24. Builder groups: passed to the studio in proxy mode; empty by default; refused in password mode.
+out=$(render "${PROXY_ARGS[@]}" --set "auth.builderGroups=studio-builders\\,ops")
+echo "$out" | grep -A1 'name: STUDIO_BUILDER_GROUPS' | grep -q 'value: "studio-builders,ops"' && ok "STUDIO_BUILDER_GROUPS rendered" || bad "STUDIO_BUILDER_GROUPS"
+out=$(render "${PROXY_ARGS[@]}")
+echo "$out" | grep -A1 'name: STUDIO_BUILDER_GROUPS' | grep -q 'value: ""' && ok "builder groups empty by default" || bad "builder groups default"
+if render "${PW_ARGS[@]}" --set auth.builderGroups=ops >/dev/null 2>&1; then bad "builder groups in password mode render"; else ok "builder groups in password mode -> render fails"; fi
+# The builder groups never reach an Ingress (auth-url carries no allowed_groups).
+out=$(render "${PROXY_ARGS[@]}" --set auth.builderGroups=studio-builders)
+echo "$out" | docs | grep -q 'allowed_groups\|studio-builders' && bad "builder groups leak into an Ingress" || ok "builder groups never in an Ingress"
 
 exit $fail

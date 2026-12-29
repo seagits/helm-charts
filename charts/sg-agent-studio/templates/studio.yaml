@@ -37,9 +37,18 @@ spec:
           ports:
             - name: http
               containerPort: {{ .Values.probes.port }}
+            # The agent API listener (ACCESS.md): chat completions and healthz only, behind its own Ingress.
+            - name: agent-api
+              containerPort: {{ .Values.agentApi.port }}
           env:
             - name: AUTH_MODE
               value: {{ .Values.auth.mode | quote }}
+            - name: AGENT_API_PORT
+              value: {{ .Values.agentApi.port | quote }}
+            - name: STUDIO_PUBLIC_URL
+              value: {{ include "sg-agent-studio.publicUrl" . | quote }}
+            - name: STUDIO_BUILDER_GROUPS
+              value: {{ .Values.auth.builderGroups | quote }}
             - name: STUDIO_TABLE
               value: {{ .Values.studio.table | quote }}
             - name: STUDIO_TABLE_MODE
@@ -78,8 +87,13 @@ spec:
               value: {{ .Values.studio.evalsTimeoutS | quote }}
             - name: STUDIO_CANDIDATE_BASE_URL
               value: {{ ternary (include "sg-agent-studio.internalBaseUrl" .) "" (ne .Values.studio.evalsGate "off") | quote }}
-            - name: STUDIO_TRUSTED_PROXY_CIDRS
-              value: {{ .Values.auth.trustedProxyCidrs | quote }}
+            # proxy mode: the studio checks the browser's cookie against these Auth Proxy addresses (no identity header is trusted)
+            - name: AUTH_CHECK_URL
+              value: {{ .Values.auth.checkUrl | quote }}
+            - name: AUTH_SIGNIN_URL
+              value: {{ .Values.auth.signinUrl | quote }}
+            - name: AUTH_SIGNOUT_URL
+              value: {{ .Values.auth.signoutUrl | quote }}
             - name: STEP_NODE_SELECTOR
               value: {{ .Values.studio.stepNodeSelector | quote }}
             - name: STEP_TOLERATIONS
@@ -142,10 +156,14 @@ spec:
     - name: http
       port: {{ .Values.service.port }}
       targetPort: http
+    - name: agent-api
+      port: {{ .Values.service.agentApiPort }}
+      targetPort: agent-api
 {{- if .Values.ingress.enabled }}
 ---
-# Behind sign-in by construction: the template fails above unless auth.mode is set. In proxy mode the
-# Ingress keeps pointing at the studio and carries the Auth Proxy's nginx auth-request annotations.
+# The studio UI. Behind sign-in by construction: the template fails above unless auth.mode is set. Sign-in is
+# the studio's own check (proxy: the Auth Proxy cookie check; password: the admin password), so this Ingress
+# carries no auth annotations and works the same on ingress-nginx and on Gateway API clusters.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -155,19 +173,14 @@ metadata:
     {{- include "sg-agent-studio.labels" . | nindent 4 }}
   annotations:
     {{- $ann := dict }}
-    {{- /* the platform sends the attach as JSON text; a YAML list is accepted too */}}
-    {{- $authList := .Values.auth.authAnnotations }}
-    {{- if kindIs "string" $authList }}{{- $authList = fromJsonArray $authList }}{{- end }}
-    {{- range $authList }}
-    {{- $p := splitn ":" 2 . }}
-    {{- $_ := set $ann (trim $p._0) (trimAll "'" (trim $p._1)) }}
+    {{- /* external-dns publishes the per-cluster name only (shared with the agent API Ingress) */}}
+    {{- range $k, $v := include "sg-agent-studio.externalDnsAnnotations" . | fromYaml }}
+    {{- $_ := set $ann $k $v }}
     {{- end }}
-    {{- /* external-dns publishes the per-cluster name only; Seagit points the app's name at it */}}
-    {{- with .Values.ingress.leafHost }}
-    {{- $_ := set $ann "external-dns.alpha.kubernetes.io/hostname" . }}
-    {{- $_ := set $ann "external-dns.alpha.kubernetes.io/ingress-hostname-source" "annotation-only" }}
-    {{- $_ := set $ann "external-dns.alpha.kubernetes.io/ttl" "60" }}
-    {{- end }}
+    {{- /* the studio UI: a saved agent or a run can be large; an answer may take 120 s */}}
+    {{- $_ := set $ann "nginx.ingress.kubernetes.io/proxy-body-size" "2m" }}
+    {{- $_ := set $ann "nginx.ingress.kubernetes.io/proxy-read-timeout" "130" }}
+    {{- $_ := set $ann "nginx.ingress.kubernetes.io/proxy-send-timeout" "130" }}
     {{- range $k, $v := .Values.ingress.annotations }}
     {{- $_ := set $ann $k $v }}
     {{- end }}
@@ -200,6 +213,47 @@ spec:
                 name: {{ include "sg-agent-studio.fullname" . }}
                 port:
                   name: http
+---
+# The agent API: POST /v1/agents/{id}/chat/completions and GET /healthz on the agent-api port, and nothing
+# else. NEVER behind the Auth Proxy: the agent key is the only credential (the listener ignores cookies and
+# identity headers). Same host and TLS as the studio; nginx routes by path, so /v1/agents never reaches the
+# studio UI listener, and /v1/candidates (the path above) is not on this Ingress at all.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "sg-agent-studio.fullname" . }}-agent-api
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "sg-agent-studio.labels" . | nindent 4 }}
+  annotations:
+    {{- $ann := dict }}
+    {{- range $k, $v := include "sg-agent-studio.externalDnsAnnotations" . | fromYaml }}
+    {{- $_ := set $ann $k $v }}
+    {{- end }}
+    {{- /* a request body is at most 64 KB (the API contract); a reply may take up to 120 s */}}
+    {{- $_ := set $ann "nginx.ingress.kubernetes.io/proxy-body-size" "64k" }}
+    {{- $_ := set $ann "nginx.ingress.kubernetes.io/proxy-read-timeout" "130" }}
+    {{- $_ := set $ann "nginx.ingress.kubernetes.io/proxy-send-timeout" "130" }}
+    {{- toYaml $ann | nindent 4 }}
+spec:
+  ingressClassName: {{ .Values.ingress.className | quote }}
+  {{- if .Values.ingress.tlsSecret }}
+  tls:
+    - hosts:
+        - {{ .Values.ingress.host | quote }}
+      secretName: {{ .Values.ingress.tlsSecret | quote }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.ingress.host | quote }}
+      http:
+        paths:
+          - path: /v1/agents
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "sg-agent-studio.fullname" . }}
+                port:
+                  name: agent-api
 {{- end }}
 ---
 # The target of the /v1/candidates route above. No selector, so no pod: nothing is ever served here.
