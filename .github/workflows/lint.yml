@@ -47,6 +47,9 @@ jobs:
       - name: Run chart-testing (lint)
         run: ct lint --target-branch ${{ github.event.repository.default_branch }} --chart-repos jupyterhub=https://hub.jupyter.org/helm-chart/
 
+      - name: sg-keycloak render tests
+        run: bash charts/sg-keycloak/tests/render_test.sh
+
       - name: Create kind cluster
         uses: helm/kind-action@v1.9.0
         if: steps.list-changed.outputs.changed == 'true'
@@ -64,6 +67,7 @@ jobs:
       # sg-notebooks needs a TLS secret and a load balancer to come up; its install is covered by
       # charts/sg-notebooks/tests/kind_test.sh, not by a default-values install here.
       # sg-stateful is a library chart (not installable); sg-db and sg-redis install it.
+      # sg-keycloak needs an external PostgreSQL; its checks are charts/sg-keycloak/tests/render_test.sh.
       - name: Run chart-testing (install)
-        run: ct install --excluded-charts sg-notebooks,sg-stateful --chart-repos jupyterhub=https://hub.jupyter.org/helm-chart/
+        run: ct install --excluded-charts sg-notebooks,sg-stateful,sg-keycloak --chart-repos jupyterhub=https://hub.jupyter.org/helm-chart/
 # https://github.com/marketplace/actions/helm-chart-testing
