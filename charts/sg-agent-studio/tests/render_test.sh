@@ -121,9 +121,9 @@ echo "$out" | grep -A3 "secretRef:" | grep -q "optional: true" && ok "envFrom Se
 echo "$out" | grep -q "startupProbe:" && ok "startup probe present" || bad "startup probe missing"
 echo "$out" | grep -A6 "startupProbe:" | grep -q "failureThreshold: 60" && ok "startup budget 60 x 10 s" || bad "startup budget"
 
-# 20. The 0.1.6 images (studio and steps).
-echo "$out" | grep -q "sg-agent-studio:0.1.6" && ok "studio image 0.1.6" || bad "studio image tag"
-echo "$out" | grep -q "sg-agent-studio-step:0.1.6" && ok "step image 0.1.6" || bad "step image tag"
+# 20. The 0.1.7 images (studio and steps).
+echo "$out" | grep -q "sg-agent-studio:0.1.7" && ok "studio image 0.1.7" || bad "studio image tag"
+echo "$out" | grep -q "sg-agent-studio-step:0.1.7" && ok "step image 0.1.7" || bad "step image tag"
 
 # 21. Probes: liveness and startup use /healthz; only readiness uses /readyz.
 out=$(render --set auth.mode=password --set ingress.host=s.example.com)
