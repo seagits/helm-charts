@@ -54,7 +54,7 @@ pass "clustering uses the default stack; one Service"
 pass "no admin ingress without allowlist"
 
 # Realm: placeholders only, no literal secret values.
-grep -q '${env.AUTH_PROXY_CLIENT_SECRET}' "$OUT" || fail "auth proxy client secret must be an env placeholder"
+grep -qF '${AUTH_PROXY_CLIENT_SECRET}' "$OUT" || fail "auth proxy client secret must be a placeholder"
 grep -q 'https://app.example.com/oauth2/callback' "$OUT" || fail "auth proxy redirect URI wrong"
 pass "realm import uses env placeholders"
 
@@ -105,4 +105,19 @@ LEAF="$(helm template kc "$CHART" -f "$VALUES" --set ingress.leafHost=kc-c1.exam
 [ "$(echo "$LEAF" | grep -c '^kind: Ingress')" = "$(echo "$LEAF" | grep -c 'ingress-hostname-source: annotation-only')" ] || fail "an Ingress lacks the external-dns marks"
 echo "$LEAF" | grep -q 'external-dns.alpha.kubernetes.io/hostname: "kc-c1.example.com"' || fail "external-dns hostname"
 pass "external-dns publishes the per-cluster name only"
+# Groups: the Auth Proxy client gets a groups mapper (ID token, userinfo, access token), so the Auth Proxy's
+# OIDC groups claim carries the Keycloak group names. Only the Auth Proxy client; none without it.
+GRP="$(helm template kc "$CHART" -f "$VALUES" --set realm.authProxyClient.enabled=true)"
+echo "$GRP" | grep -q '"protocolMapper": "oidc-group-membership-mapper"' || fail "no groups mapper on the Auth Proxy client"
+echo "$GRP" | grep -q '"claim.name": "groups"' || fail "groups mapper claim is not groups"
+echo "$GRP" | grep -q '"id.token.claim": "true"' || fail "groups mapper is not on the ID token"
+echo "$GRP" | grep -q '"full.path": "true"' || fail "groups mapper must send full group paths (/sales/builders)"
+NOGRP="$(helm template kc "$CHART" -f "$VALUES" --set realm.authProxyClient.enabled=false)"
+echo "$NOGRP" | grep -q 'oidc-group-membership-mapper' && fail "groups mapper without an Auth Proxy client" || true
+pass "groups mapper on the Auth Proxy client"
+# Keycloak stores ${env.NAME} as plain text instead of the secret. Only ${NAME} is filled at import.
+echo "$GRP" | grep -qF '"${AUTH_PROXY_CLIENT_SECRET}"' || fail "client secret is not a \${NAME} placeholder"
+grep -vE '^ *(#|\{\{- /\*|Secrets are)' "$CHART/templates/configmap.yaml" | grep -qF '${env.' && fail "\${env.NAME} is never filled by Keycloak" || true
+pass "realm secrets use placeholders Keycloak fills"
+
 echo "ALL RENDER CHECKS PASSED"

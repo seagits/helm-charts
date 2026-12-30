@@ -8,7 +8,7 @@ CTX="${1:?kube context}"
 CHART="${2:-$(cd "$(dirname "$0")/.." && pwd)}"
 PW="--set auth.mode=password --set ingress.host=studio.example.com --set existingSecret=sec-studio"
 PROXY="--set auth.mode=proxy --set ingress.host=studio.example.com --set existingSecret=sec-studio"
-PROXY_ANN=(--set-json 'auth.authAnnotations=["nginx.ingress.kubernetes.io/auth-url: '"'"'http://auth.studio.svc.cluster.local:4180/oauth2/auth'"'"'","nginx.ingress.kubernetes.io/auth-signin: '"'"'https://studio.example.com/oauth2/start?rd=https://$host$escaped_request_uri'"'"'"]')
+PROXY_URLS=(--set auth.checkUrl=http://auth.studio.svc.cluster.local:4180/oauth2/auth --set auth.signinUrl=https://studio.example.com/oauth2/start --set auth.signoutUrl=https://studio.example.com/oauth2/sign_out)
 check() {
   local name="$1"; shift
   helm template strict "$CHART" "$@" |
@@ -23,7 +23,10 @@ check "password, Evals gate block" $PW --set studio.evalsUrl=http://evals.ev.svc
 check "password, Step Functions on" $PW --set studio.stateMachineArn=arn:aws:states:us-east-1:123456789012:stateMachine:sgs-abc
 check "password, steps allowed to the internet" $PW --set steps.allowInternet=true
 check "password, node placement and IRSA role" $PW --set-json 'nodeSelector={"pool":"builds"}' --set-json 'tolerations=[{"key":"pool","operator":"Exists"}]' --set serviceAccount.roleArn=arn:aws:iam::123456789012:role/sgs-abc
-check "proxy, Auth Proxy attach" $PROXY "${PROXY_ANN[@]}" --set auth.trustedProxyCidrs=10.244.0.0/16
-check "proxy, Auth Proxy with MLflow and Evals block" $PROXY "${PROXY_ANN[@]}" --set auth.trustedProxyCidrs=10.244.0.0/16 --set studio.mlflowTrackingUri=http://mlflow.ml.svc.cluster.local:5000 --set studio.evalsUrl=http://evals.ev.svc.cluster.local:8080 --set studio.evalsGate=block --set studio.evalsSuite=agent-gate
+check "proxy, Auth Proxy attach" $PROXY "${PROXY_URLS[@]}"
+check "proxy, Auth Proxy with MLflow and Evals block" $PROXY "${PROXY_URLS[@]}" --set studio.mlflowTrackingUri=http://mlflow.ml.svc.cluster.local:5000 --set studio.evalsUrl=http://evals.ev.svc.cluster.local:8080 --set studio.evalsGate=block --set studio.evalsSuite=agent-gate
+check "proxy, builder groups, leaf host and agent API Ingress" $PROXY "${PROXY_URLS[@]}" --set auth.builderGroups=studio-builders --set ingress.leafHost=studio-c1.example.com --set ingress.tlsSecret=tls-studio --set studio.publicUrl=https://studio.example.com
+check "password, tools, retention and deploy path" $PW --set studio.toolHosts=api.example.com --set studio.chatRetentionDays=0 --set studio.modelsWithoutTools=nova-lite
+check "proxy, publish check evals and deploy path" $PROXY "${PROXY_URLS[@]}" --set studio.publishCheck=evals --set studio.evalsUrl=http://evals.ev.svc.cluster.local:8080 --set studio.evalsGate=warn --set studio.evalsSuite=agent-gate
 check "password, owner label and optional Secret" $PW --set seagit.deploymentId=dep123 --set existingSecret=sec-studio
 echo "ALL STRICT CHECKS PASSED"

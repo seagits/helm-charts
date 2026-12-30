@@ -68,22 +68,23 @@ data:
   allowed-removed-changesets.txt: |
 {{ .Files.Get (printf "image/schema/%s.allow.txt" .Values.keycloakVersion) | indent 4 }}
   realm.json: |
-    {{- /* The first realm. Keycloak imports it only when no realm with this name exists. ${env.*} is read from the container. */ -}}
+    {{- /* The first realm. Keycloak imports it only when no realm with this name exists.
+          Secrets are ${NAME}, filled from the container at import. ${env.NAME} is NOT filled: it is stored as that text. */ -}}
     {{- $r := .Values.realm }}
     {{- $idps := list }}
     {{- if $r.identityProviders.google.enabled }}
-    {{- $idps = append $idps (dict "alias" "google" "displayName" "Google" "providerId" "google" "enabled" true "trustEmail" false "storeToken" false "addReadTokenRoleOnCreate" false "firstBrokerLoginFlowAlias" "first broker login" "config" (dict "clientId" $r.identityProviders.google.clientId "clientSecret" "${env.GOOGLE_CLIENT_SECRET}" "syncMode" "IMPORT" "useJwksUrl" "true")) }}
+    {{- $idps = append $idps (dict "alias" "google" "displayName" "Google" "providerId" "google" "enabled" true "trustEmail" false "storeToken" false "addReadTokenRoleOnCreate" false "firstBrokerLoginFlowAlias" "first broker login" "config" (dict "clientId" $r.identityProviders.google.clientId "clientSecret" "${GOOGLE_CLIENT_SECRET}" "syncMode" "IMPORT" "useJwksUrl" "true")) }}
     {{- end }}
     {{- if $r.identityProviders.github.enabled }}
-    {{- $idps = append $idps (dict "alias" "github" "displayName" "GitHub" "providerId" "github" "enabled" true "trustEmail" false "storeToken" false "addReadTokenRoleOnCreate" false "firstBrokerLoginFlowAlias" "first broker login" "config" (dict "clientId" $r.identityProviders.github.clientId "clientSecret" "${env.GITHUB_CLIENT_SECRET}" "syncMode" "IMPORT")) }}
+    {{- $idps = append $idps (dict "alias" "github" "displayName" "GitHub" "providerId" "github" "enabled" true "trustEmail" false "storeToken" false "addReadTokenRoleOnCreate" false "firstBrokerLoginFlowAlias" "first broker login" "config" (dict "clientId" $r.identityProviders.github.clientId "clientSecret" "${GITHUB_CLIENT_SECRET}" "syncMode" "IMPORT")) }}
     {{- end }}
     {{- $clients := list }}
     {{- if $r.authProxyClient.enabled }}
-    {{- $clients = append $clients (dict "clientId" $r.authProxyClient.clientId "enabled" true "protocol" "openid-connect" "publicClient" false "secret" "${env.AUTH_PROXY_CLIENT_SECRET}" "standardFlowEnabled" true "directAccessGrantsEnabled" false "redirectUris" (list (printf "https://%s/oauth2/callback" $r.authProxyClient.authProxyHost)) "webOrigins" (list (printf "https://%s" $r.authProxyClient.authProxyHost)) "attributes" (dict "pkce.code.challenge.method" "S256")) }}
+    {{- $clients = append $clients (dict "clientId" $r.authProxyClient.clientId "enabled" true "protocol" "openid-connect" "publicClient" false "secret" "${AUTH_PROXY_CLIENT_SECRET}" "standardFlowEnabled" true "directAccessGrantsEnabled" false "redirectUris" (list (printf "https://%s/oauth2/callback" $r.authProxyClient.authProxyHost)) "webOrigins" (list (printf "https://%s" $r.authProxyClient.authProxyHost)) "attributes" (dict "pkce.code.challenge.method" "S256") "protocolMappers" (list (dict "name" "groups" "protocol" "openid-connect" "protocolMapper" "oidc-group-membership-mapper" "consentRequired" false "config" (dict "claim.name" "groups" "full.path" "true" "id.token.claim" "true" "access.token.claim" "true" "userinfo.token.claim" "true" "multivalued" "true")))) }}
     {{- end }}
     {{- $realm := dict "realm" $r.name "displayName" ($r.displayName | default $r.name) "enabled" true "sslRequired" "external" "registrationAllowed" $r.registrationAllowed "verifyEmail" $r.verifyEmail "resetPasswordAllowed" true "bruteForceProtected" $r.bruteForceProtected "ssoSessionIdleTimeout" (mul $r.ssoSessionIdleMinutes 60) "ssoSessionMaxLifespan" (mul $r.ssoSessionMaxHours 3600) "accessTokenLifespan" (mul $r.accessTokenMinutes 60) "identityProviders" $idps "clients" $clients }}
     {{- if $r.smtp.host }}
-    {{- $_ := set $realm "smtpServer" (dict "host" $r.smtp.host "port" (toString $r.smtp.port) "from" $r.smtp.from "fromDisplayName" $r.displayName "auth" (ternary "true" "false" (not (empty $r.smtp.user))) "user" $r.smtp.user "password" "${env.SMTP_PASSWORD}" "starttls" (ternary "true" "false" $r.smtp.startTls)) }}
+    {{- $_ := set $realm "smtpServer" (dict "host" $r.smtp.host "port" (toString $r.smtp.port) "from" $r.smtp.from "fromDisplayName" $r.displayName "auth" (ternary "true" "false" (not (empty $r.smtp.user))) "user" $r.smtp.user "password" "${SMTP_PASSWORD}" "starttls" (ternary "true" "false" $r.smtp.startTls)) }}
     {{- end }}
     {{- toPrettyJson $realm | nindent 4 }}
 {{- if ne .Values.database.caBundle "none" }}

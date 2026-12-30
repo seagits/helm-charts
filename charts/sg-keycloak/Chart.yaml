@@ -2,7 +2,7 @@ apiVersion: v2
 name: sg-keycloak
 description: "Seagit Keycloak stack: Keycloak (optimized build, clustered sessions, management port private) on a PostgreSQL you choose (Seagit Database stack, AWS RDS/Aurora, or any Postgres), with a first realm imported once"
 type: application
-version: 0.1.3
+version: 0.1.5
 appVersion: "26.8.4"
 maintainers:
 - name: Seagit
