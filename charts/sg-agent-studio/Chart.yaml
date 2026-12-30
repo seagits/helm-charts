@@ -2,8 +2,8 @@ apiVersion: v2
 name: sg-agent-studio
 description: "Seagit Agent Studio: a visual studio for LangGraph agents. One studio per stack: a web UI and API, a namespaced Role that starts code-step Jobs, a NetworkPolicy for those step pods, and an optional sign-in in front of it"
 type: application
-version: 0.1.13
-appVersion: "0.1.13"
+version: 0.1.14
+appVersion: "0.1.14"
 maintainers:
 - name: Seagit
   email: contact@seagit.com
