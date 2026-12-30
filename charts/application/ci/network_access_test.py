@@ -175,6 +175,13 @@ class PodLabelTests(unittest.TestCase):
         dep = only(render(values), "Deployment")[0]
         self.assertEqual(dep["spec"]["template"]["metadata"]["labels"]["seagit.io/instance"], "inst-2")
 
+    def test_the_service_selects_on_the_label_of_a_named_app(self):
+        values = {"podLabels": {"seagit.io/instance": "inst-2"}}
+        svc = only(render(values), "Service")[0]
+        self.assertEqual(svc["spec"]["selector"]["seagit.io/instance"], "inst-2")
+        self.assertEqual(len(svc["spec"]["selector"]), 3)
+        self.assertEqual(len(only(render(), "Service")[0]["spec"]["selector"]), 2)
+
     def test_default_pods_do_not_carry_the_label(self):
         dep = only(render(), "Deployment")[0]
         self.assertNotIn("seagit.io/instance", dep["spec"]["template"]["metadata"]["labels"])
