@@ -16,4 +16,9 @@ spec:
       name: http
   selector:
     {{- include "application.selectorLabels" . | nindent 4 }}
+    {{- /* An app that other apps name in a network rule: the AWS network plugin opens this service's address only when
+    the service selects on every label of the rule. Without the label nothing changes. */}}
+    {{- with index (.Values.podLabels | default dict) "seagit.io/instance" }}
+    seagit.io/instance: {{ . | quote }}
+    {{- end }}
 {{- end }}
