@@ -121,9 +121,9 @@ echo "$out" | grep -A3 "secretRef:" | grep -q "optional: true" && ok "envFrom Se
 echo "$out" | grep -q "startupProbe:" && ok "startup probe present" || bad "startup probe missing"
 echo "$out" | grep -A6 "startupProbe:" | grep -q "failureThreshold: 60" && ok "startup budget 60 x 10 s" || bad "startup budget"
 
-# 20. The 0.1.12 images (studio and steps).
-echo "$out" | grep -q "sg-agent-studio:0.1.12" && ok "studio image 0.1.12" || bad "studio image tag"
-echo "$out" | grep -q "sg-agent-studio-step:0.1.12" && ok "step image 0.1.12" || bad "step image tag"
+# 20. The 0.1.14 images (studio and steps).
+echo "$out" | grep -q "sg-agent-studio:0.1.14" && ok "studio image 0.1.14" || bad "studio image tag"
+echo "$out" | grep -q "sg-agent-studio-step:0.1.14" && ok "step image 0.1.14" || bad "step image tag"
 
 # 21. Probes: liveness and startup use /healthz; only readiness uses /readyz.
 out=$(render --set auth.mode=password --set ingress.host=s.example.com)
@@ -255,9 +255,9 @@ echo "$out" | docs | awk '/name: t-sg-agent-studio-agent-api$/{exit} {print}' | 
 # The table mode defaults to existing, as the code does: a chart installed without it never tries to create a table.
 out=$(render "${PW_ARGS[@]}")
 echo "$out" | grep -A1 'name: STUDIO_TABLE_MODE' | grep -q 'value: "existing"' && ok "table mode defaults to existing" || bad "table mode default"
-# The release images: studio and step at 0.1.12; the mlflow experiment name is set.
-echo "$out" | grep -q "sg-agent-studio:0.1.12" && ok "studio image 0.1.12" || bad "studio image 0.1.12"
-echo "$out" | grep -q "sg-agent-studio-step:0.1.12" && ok "step image 0.1.12" || bad "step image 0.1.12"
+# The release images: studio and step at 0.1.14; the mlflow experiment name is set.
+echo "$out" | grep -q "sg-agent-studio:0.1.14" && ok "studio image 0.1.14" || bad "studio image 0.1.14"
+echo "$out" | grep -q "sg-agent-studio-step:0.1.14" && ok "step image 0.1.14" || bad "step image 0.1.14"
 echo "$out" | grep -A1 'name: MLFLOW_EXPERIMENT_NAME' | grep -q 'value: "agent-studio"' && ok "mlflow experiment name" || bad "mlflow experiment name"
 # Skill repositories through the Seagit GitHub App: off by default, on with the portal's https address and the stack id.
 out=$(render "${PW_ARGS[@]}")
