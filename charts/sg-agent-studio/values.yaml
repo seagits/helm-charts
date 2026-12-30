@@ -3,7 +3,7 @@
 
 image:
   repository: public.ecr.aws/q6s1l7f2/sg-agent-studio
-  tag: "0.1.14"
+  tag: "0.1.15"
   pullPolicy: IfNotPresent
 
 # One replica only: the studio is the single writer of its runs (Recreate, see the Deployment).
@@ -60,7 +60,7 @@ steps:
   dnsPodLabels:
     k8s-app: kube-dns
 
-# Skill repositories through the Seagit GitHub App (Agent Studio 0.1.14). The record fills both: the portal's https
+# Skill repositories through the Seagit GitHub App (Agent Studio 0.1.15). The record fills both: the portal's https
 # address and this stack's id. The studio asks the portal for the repositories chosen for it; the App's key and the
 # installation never reach the studio. Both empty = the feature is off.
 platform:
@@ -88,7 +88,7 @@ studio:
   evalsSuite: ""          # EVALS_SUITE: the suite on the Evals stack the gate scores with
   evalsTimeoutS: 600      # EVALS_TIMEOUT_S: how long a publish waits for the score
   # The image code steps run in (the app contract: STEP_IMAGE). Not published yet: the app agent builds it.
-  stepImage: "public.ecr.aws/q6s1l7f2/sg-agent-studio-step:0.1.14"
+  stepImage: "public.ecr.aws/q6s1l7f2/sg-agent-studio-step:0.1.15"
   stepNamespace: ""       # "" = steps.namespace or the release namespace
   stepNodeSelector: ""    # JSON object, "" = none
   stepTolerations: ""     # JSON list, "" = none
