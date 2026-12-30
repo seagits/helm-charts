@@ -209,7 +209,7 @@ rm -f "$rag_values"
 
 # 25. Release 0.1.5: the new studio settings and the public deploy path (AGENT-AS-CODE 5.2).
 out=$(render "${PW_ARGS[@]}")
-echo "$out" | grep -q 'helm.sh/chart: sg-agent-studio-0.1.12' && ok "chart 0.1.12" || bad "chart version 0.1.12"
+echo "$out" | grep -q 'helm.sh/chart: sg-agent-studio-0.1.14' && ok "chart 0.1.14" || bad "chart version 0.1.14"
 echo "$out" | grep -A1 'name: RUN_TTL_DAYS' | grep -q 'value: "30"' && ok "run retention default 30 days (RUN_TTL_DAYS)" || bad "run retention default"
 echo "$out" | grep -A1 'name: CHAT_RETENTION_DAYS' | grep -q 'value: "90"' && ok "chat retention default 90 days" || bad "chat retention default"
 echo "$out" | grep -A1 'name: SKILL_SOURCE_HOSTS' | grep -q 'value: "api.github.com"' && ok "skill source hosts default" || bad "skill source default"
@@ -259,4 +259,13 @@ echo "$out" | grep -A1 'name: STUDIO_TABLE_MODE' | grep -q 'value: "existing"' &
 echo "$out" | grep -q "sg-agent-studio:0.1.12" && ok "studio image 0.1.12" || bad "studio image 0.1.12"
 echo "$out" | grep -q "sg-agent-studio-step:0.1.12" && ok "step image 0.1.12" || bad "step image 0.1.12"
 echo "$out" | grep -A1 'name: MLFLOW_EXPERIMENT_NAME' | grep -q 'value: "agent-studio"' && ok "mlflow experiment name" || bad "mlflow experiment name"
+# Skill repositories through the Seagit GitHub App: off by default, on with the portal's https address and the stack id.
+out=$(render "${PW_ARGS[@]}")
+echo "$out" | grep -A1 'name: SEAGIT_PORTAL_URL' | grep -q 'value: ""' && ok "skill repositories off by default (portal)" || bad "portal default"
+echo "$out" | grep -A1 'name: SEAGIT_STACK_ID' | grep -q 'value: ""' && ok "skill repositories off by default (stack id)" || bad "stack id default"
+out=$(render "${PW_ARGS[@]}" --set platform.portalUrl=https://portal.example.com --set platform.stackId=6700000000000000000000aa)
+echo "$out" | grep -A1 'name: SEAGIT_PORTAL_URL' | grep -q 'value: "https://portal.example.com"' && ok "portal address rendered" || bad "portal address"
+echo "$out" | grep -A1 'name: SEAGIT_STACK_ID' | grep -q 'value: "6700000000000000000000aa"' && ok "stack id rendered" || bad "stack id"
+if render "${PW_ARGS[@]}" --set platform.portalUrl=http://portal.example.com --set platform.stackId=x >/dev/null 2>&1; then bad "a plain http portal address renders"; else ok "plain http portal address -> render fails"; fi
+if render "${PW_ARGS[@]}" --set platform.portalUrl=https://portal.example.com >/dev/null 2>&1; then bad "portal without stack id renders"; else ok "portal without stack id -> render fails"; fi
 exit $fail

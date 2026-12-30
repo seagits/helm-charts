@@ -49,6 +49,12 @@ spec:
               value: {{ include "sg-agent-studio.publicUrl" . | quote }}
             - name: STUDIO_BUILDER_GROUPS
               value: {{ .Values.auth.builderGroups | quote }}
+            # Skill repositories through the Seagit GitHub App: the portal's https address and this stack's id.
+            # Both empty = the feature is off (the studio works as before).
+            - name: SEAGIT_PORTAL_URL
+              value: {{ .Values.platform.portalUrl | quote }}
+            - name: SEAGIT_STACK_ID
+              value: {{ .Values.platform.stackId | quote }}
             - name: STUDIO_TABLE
               value: {{ .Values.studio.table | quote }}
             - name: STUDIO_TABLE_MODE

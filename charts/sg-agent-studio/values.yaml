@@ -60,6 +60,13 @@ steps:
   dnsPodLabels:
     k8s-app: kube-dns
 
+# Skill repositories through the Seagit GitHub App (Agent Studio 0.1.14). The record fills both: the portal's https
+# address and this stack's id. The studio asks the portal for the repositories chosen for it; the App's key and the
+# installation never reach the studio. Both empty = the feature is off.
+platform:
+  portalUrl: ""
+  stackId: ""
+
 # Non-secret studio settings, passed through as environment variables (the interface contract in
 # sg-agent-studio/docs/DESIGN.md). The record fills these.
 studio:

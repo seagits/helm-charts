@@ -82,6 +82,12 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- if not (or (eq .Values.studio.evalsGate "off") (eq .Values.studio.evalsGate "warn") (eq .Values.studio.evalsGate "block")) -}}
 {{- fail "sg-agent-studio: studio.evalsGate must be off, warn or block." -}}
 {{- end -}}
+{{- if and .Values.platform.portalUrl (not (hasPrefix "https://" .Values.platform.portalUrl)) -}}
+{{- fail "sg-agent-studio: platform.portalUrl must be an https address (or empty: skill repositories off)." -}}
+{{- end -}}
+{{- if and .Values.platform.portalUrl (not .Values.platform.stackId) -}}
+{{- fail "sg-agent-studio: platform.portalUrl needs platform.stackId (the studio asks for its repositories with it)." -}}
+{{- end -}}
 {{- end -}}
 
 {{- define "sg-agent-studio.nodePlacement" -}}
