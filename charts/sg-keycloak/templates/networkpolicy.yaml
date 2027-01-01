@@ -9,11 +9,15 @@ spec:
     matchLabels: {{- include "sg-keycloak.selector" . | nindent 6 }}
   policyTypes: ["Ingress"]
   ingress:
-    # HTTP: the ingress controller only (and Keycloak pods talking to each other on the cache ports).
+    # HTTP: the ingress controllers only (and Keycloak pods talking to each other on the cache ports).
+    {{- $controllers := .Values.networkPolicy.ingressControllerNamespaces }}
+    {{- with .Values.networkPolicy.ingressControllerNamespace }}{{ $controllers = list . }}{{ end }}
     - from:
+        {{- range required "networkPolicy.ingressControllerNamespaces needs at least one namespace" $controllers }}
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: {{ .Values.networkPolicy.ingressControllerNamespace | quote }}
+              kubernetes.io/metadata.name: {{ . | quote }}
+        {{- end }}
       ports:
         - port: 8080
           protocol: TCP

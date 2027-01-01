@@ -43,6 +43,9 @@ grep -q 'kind: PodDisruptionBudget' "$OUT" || fail "PDB missing"
 grep -q 'kind: NetworkPolicy' "$OUT" || fail "NetworkPolicy missing"
 grep -q 'podAntiAffinity' "$OUT" || fail "anti-affinity missing"
 grep -q 'terminationGracePeriodSeconds: 60' "$OUT" || fail "grace period missing"
+for ns in ingress-nginx traefik envoy-gateway-system; do
+  grep -q "kubernetes.io/metadata.name: \"$ns\"" "$OUT" || fail "NetworkPolicy does not admit $ns"
+done
 pass "hardening, PDB, NetworkPolicy, spread, grace"
 
 grep -q 'jgroups' "$OUT" && fail "no JGroups DNS option: the default jdbc-ping stack is used"
