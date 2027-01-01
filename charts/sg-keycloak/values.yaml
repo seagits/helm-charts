@@ -141,8 +141,14 @@ management:
 
 networkPolicy:
   enabled: true
-  # Pods in these namespaces may reach the Keycloak HTTP port. Empty = the ingress controller namespace only.
-  ingressControllerNamespace: ingress-nginx
+  # Pods in these namespaces may reach the Keycloak HTTP port: the ingress controllers Seagit installs
+  # (NGINX, Traefik, Envoy Gateway).
+  ingressControllerNamespaces:
+    - ingress-nginx
+    - traefik
+    - envoy-gateway-system
+  # Only this namespace, instead of the list above (the setting before 0.1.6).
+  ingressControllerNamespace: ""
 
 serviceAccount:
   name: ""
